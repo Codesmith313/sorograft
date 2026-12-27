@@ -86,8 +86,9 @@ pub fn text(findings: &[Finding], show_info: bool) -> String {
     }
     out.push_str(&summary(findings));
     if hidden > 0 {
+        let s = if hidden == 1 { "" } else { "s" };
         out.push_str(&format!(
-            " ({hidden} info finding(s) hidden; --all shows them)"
+            " ({hidden} info finding{s} hidden; --all shows them)"
         ));
     }
     out.push('\n');
@@ -95,11 +96,13 @@ pub fn text(findings: &[Finding], show_info: bool) -> String {
 }
 
 fn summary(findings: &[Finding]) -> String {
+    let warnings = count(findings, Severity::Warning);
     format!(
-        "{} ({} breaking, {} warning(s), {} info)",
+        "{} ({} breaking, {} {}, {} info)",
         Verdict::of(findings).headline(),
         count(findings, Severity::Breaking),
-        count(findings, Severity::Warning),
+        warnings,
+        if warnings == 1 { "warning" } else { "warnings" },
         count(findings, Severity::Info),
     )
 }
@@ -129,4 +132,29 @@ pub fn markdown(findings: &[Finding]) -> String {
         ));
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::compare::Area;
+
+    fn finding(severity: Severity) -> Finding {
+        Finding {
+            rule: "SG000",
+            severity,
+            area: Area::Interface,
+            subject: "f".into(),
+            message: "m".into(),
+        }
+    }
+
+    #[test]
+    fn counts_are_pluralised() {
+        assert!(summary(&[finding(Severity::Warning)]).contains("1 warning,"));
+        assert!(summary(&[]).contains("0 warnings,"));
+        let two = [finding(Severity::Info), finding(Severity::Info)];
+        assert!(text(&two, false).contains("2 info findings hidden"));
+        assert!(text(&two[..1], false).contains("1 info finding hidden"));
+    }
 }

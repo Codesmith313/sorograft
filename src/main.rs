@@ -70,7 +70,23 @@ fn run(cli: Cli) -> Result<ExitCode, spec::SpecError> {
             deny_warnings,
             all,
         } => {
-            let findings = compare(&spec::load(&old)?, &spec::load(&new)?);
+            let (old_iface, new_iface) = match (spec::load(&old), spec::load(&new)) {
+                (Ok(o), Ok(n)) => (o, n),
+                (Err(e), Ok(_)) | (Ok(_), Err(e)) => return Err(e),
+                (Err(a), Err(b)) => {
+                    eprintln!("error: {a}");
+                    return Err(b);
+                }
+            };
+            // Comparing a build with itself is almost always a CI mistake.
+            if std::fs::read(&old).ok() == std::fs::read(&new).ok() {
+                eprintln!(
+                    "warning: old and new are identical: {} and {}",
+                    old.display(),
+                    new.display()
+                );
+            }
+            let findings = compare(&old_iface, &new_iface);
             match format {
                 Format::Text => print!("{}", report::text(&findings, all)),
                 Format::Markdown => print!("{}", report::markdown(&findings)),
@@ -113,7 +129,7 @@ fn inspect_text(i: &sorograft::model::Interface) -> String {
             .collect::<Vec<_>>()
             .join(", ")
     };
-    out.push_str("functions\n");
+    out.push_str(&format!("functions ({})\n", i.functions.len()));
     for (n, f) in &i.functions {
         out.push_str(&format!(
             "  {n}({}){}\n",
@@ -125,13 +141,13 @@ fn inspect_text(i: &sorograft::model::Interface) -> String {
         ));
     }
     if !i.structs.is_empty() {
-        out.push_str("structs\n");
+        out.push_str(&format!("structs ({})\n", i.structs.len()));
         for (n, s) in &i.structs {
             out.push_str(&format!("  {n} {{ {} }}\n", params(&s.fields)));
         }
     }
     if !i.unions.is_empty() {
-        out.push_str("enums with data\n");
+        out.push_str(&format!("enums with data ({})\n", i.unions.len()));
         for (n, u) in &i.unions {
             let cases: Vec<String> = u
                 .cases
@@ -149,8 +165,7 @@ fn inspect_text(i: &sorograft::model::Interface) -> String {
     }
     for (title, map) in [("integer enums", &i.enums), ("errors", &i.errors)] {
         if !map.is_empty() {
-            out.push_str(title);
-            out.push('\n');
+            out.push_str(&format!("{title} ({})\n", map.len()));
             for (n, e) in map {
                 let cases: Vec<String> =
                     e.cases.iter().map(|(c, v)| format!("{c} = {v}")).collect();
@@ -159,7 +174,7 @@ fn inspect_text(i: &sorograft::model::Interface) -> String {
         }
     }
     if !i.events.is_empty() {
-        out.push_str("events\n");
+        out.push_str(&format!("events ({})\n", i.events.len()));
         for (n, e) in &i.events {
             out.push_str(&format!(
                 "  {n} topics [{}{}] data {} ({})\n",

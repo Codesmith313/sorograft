@@ -40,7 +40,7 @@ breaking  SG202  errors     VaultError::Paused               error code 2 now me
 breaking  SG303  events     Deposited                        data changed from map (amount: i128) to map (amount: i128, memo: u32): consumers decoding it will fail
 warning   SG004  interface  deposit(from)                    argument 1 renamed from `user` to `from`: calls are positional and still work, but generated bindings and CLI invocations use the name
 
-breaking: this upgrade breaks something that works today (7 breaking, 1 warning(s), 0 info)
+breaking: this upgrade breaks something that works today (7 breaking, 1 warning, 0 info)
 ```
 
 The safe upgrade adds a function and an error code and reorders struct fields. Reordering is safe because named structs are stored by field name:
@@ -50,7 +50,7 @@ $ sorograft check fixtures/vault-v1.wasm fixtures/vault-v2-safe.wasm --all
 info      SG006  interface  total_fee_bps           function added
 info      SG203  errors     VaultError::ZeroAmount  error code 3 added
 
-compatible: safe to upgrade (0 breaking, 0 warning(s), 2 info)
+compatible: safe to upgrade (0 breaking, 0 warnings, 2 info)
 ```
 
 Exit codes: `0` compatible, `1` breaking (or warnings with `--deny-warnings`), `2` bad input. That makes it a one-line CI gate.
