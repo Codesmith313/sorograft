@@ -1,0 +1,218 @@
+//! Reading a contract's interface from a wasm file.
+
+use std::path::Path;
+
+use stellar_xdr::{
+    ScSpecEntry, ScSpecEventDataFormat, ScSpecEventParamLocationV0, ScSpecTypeDef,
+    ScSpecUdtUnionCaseV0,
+};
+
+use crate::model::{Event, Function, IntEnum, Interface, Param, Struct, Union};
+
+#[derive(Debug, thiserror::Error)]
+pub enum SpecError {
+    #[error("reading {path}: {source}")]
+    Read {
+        path: String,
+        source: std::io::Error,
+    },
+    #[error(
+        "{path} has no contract spec: {reason} (is it a Soroban contract built with soroban-sdk?)"
+    )]
+    NoSpec { path: String, reason: String },
+}
+
+/// Reads the `contractspecv0` custom section of the wasm at `path`.
+pub fn load(path: &Path) -> Result<Interface, SpecError> {
+    let wasm = std::fs::read(path).map_err(|source| SpecError::Read {
+        path: path.display().to_string(),
+        source,
+    })?;
+    from_wasm(&wasm).map_err(|reason| SpecError::NoSpec {
+        path: path.display().to_string(),
+        reason,
+    })
+}
+
+/// Reads the interface from wasm bytes.
+pub fn from_wasm(wasm: &[u8]) -> Result<Interface, String> {
+    let entries = soroban_spec::read::from_wasm(wasm).map_err(|e| e.to_string())?;
+    let mut iface = from_entries(&entries);
+    iface.sdk_version = meta(wasm, "rssdkver");
+    Ok(iface)
+}
+
+/// Reads one key from the `contractmetav0` custom section, if present.
+pub fn meta(wasm: &[u8], key: &str) -> Option<String> {
+    use stellar_xdr::{Limited, Limits, ReadXdr, ScMetaEntry};
+    for payload in wasmparser::Parser::new(0).parse_all(wasm) {
+        let Ok(wasmparser::Payload::CustomSection(section)) = payload else {
+            continue;
+        };
+        if section.name() != "contractmetav0" {
+            continue;
+        }
+        let mut cursor = Limited::new(std::io::Cursor::new(section.data()), Limits::none());
+        for entry in ScMetaEntry::read_xdr_iter(&mut cursor) {
+            let Ok(ScMetaEntry::ScMetaV0(v)) = entry else {
+                break;
+            };
+            if v.key.to_utf8_string_lossy() == key {
+                return Some(v.val.to_utf8_string_lossy());
+            }
+        }
+    }
+    None
+}
+
+/// Normalises spec entries into an [`Interface`].
+pub fn from_entries(entries: &[ScSpecEntry]) -> Interface {
+    let mut out = Interface::default();
+    for entry in entries {
+        match entry {
+            ScSpecEntry::FunctionV0(f) => {
+                // `__constructor` is kept: the rules treat it specially
+                // (it never runs on upgrade).
+                let name = f.name.to_utf8_string_lossy();
+                out.functions.insert(
+                    name,
+                    Function {
+                        inputs: f
+                            .inputs
+                            .iter()
+                            .map(|i| Param {
+                                name: i.name.to_utf8_string_lossy(),
+                                ty: render(&i.type_),
+                            })
+                            .collect(),
+                        output: f.outputs.first().map(render),
+                    },
+                );
+            }
+            ScSpecEntry::UdtStructV0(s) => {
+                out.structs.insert(
+                    s.name.to_utf8_string_lossy(),
+                    Struct {
+                        fields: s
+                            .fields
+                            .iter()
+                            .map(|f| Param {
+                                name: f.name.to_utf8_string_lossy(),
+                                ty: render(&f.type_),
+                            })
+                            .collect(),
+                    },
+                );
+            }
+            ScSpecEntry::UdtUnionV0(u) => {
+                let cases = u
+                    .cases
+                    .iter()
+                    .map(|c| match c {
+                        ScSpecUdtUnionCaseV0::VoidV0(v) => (v.name.to_utf8_string_lossy(), vec![]),
+                        ScSpecUdtUnionCaseV0::TupleV0(t) => (
+                            t.name.to_utf8_string_lossy(),
+                            t.type_.iter().map(render).collect(),
+                        ),
+                    })
+                    .collect();
+                out.unions
+                    .insert(u.name.to_utf8_string_lossy(), Union { cases });
+            }
+            ScSpecEntry::UdtEnumV0(e) => {
+                let cases = e
+                    .cases
+                    .iter()
+                    .map(|c| (c.name.to_utf8_string_lossy(), c.value))
+                    .collect();
+                out.enums
+                    .insert(e.name.to_utf8_string_lossy(), IntEnum { cases });
+            }
+            ScSpecEntry::UdtErrorEnumV0(e) => {
+                let cases = e
+                    .cases
+                    .iter()
+                    .map(|c| (c.name.to_utf8_string_lossy(), c.value))
+                    .collect();
+                out.errors
+                    .insert(e.name.to_utf8_string_lossy(), IntEnum { cases });
+            }
+            ScSpecEntry::EventV0(e) => {
+                let mut topics = vec![];
+                let mut data = vec![];
+                for p in e.params.iter() {
+                    let param = Param {
+                        name: p.name.to_utf8_string_lossy(),
+                        ty: render(&p.type_),
+                    };
+                    match p.location {
+                        ScSpecEventParamLocationV0::TopicList => topics.push(param),
+                        ScSpecEventParamLocationV0::Data => data.push(param),
+                    }
+                }
+                out.events.insert(
+                    e.name.to_utf8_string_lossy(),
+                    Event {
+                        prefix_topics: e
+                            .prefix_topics
+                            .iter()
+                            .map(|t| t.to_utf8_string_lossy())
+                            .collect(),
+                        topics,
+                        data,
+                        data_format: match e.data_format {
+                            ScSpecEventDataFormat::SingleValue => "single-value",
+                            ScSpecEventDataFormat::Vec => "vec",
+                            ScSpecEventDataFormat::Map => "map",
+                        }
+                        .to_string(),
+                    },
+                );
+            }
+        }
+    }
+    out
+}
+
+/// A spec type in the form a developer writes it in Rust.
+pub fn render(t: &ScSpecTypeDef) -> String {
+    match t {
+        ScSpecTypeDef::Val => "Val".into(),
+        ScSpecTypeDef::Bool => "bool".into(),
+        ScSpecTypeDef::Void => "()".into(),
+        ScSpecTypeDef::Error => "Error".into(),
+        ScSpecTypeDef::U32 => "u32".into(),
+        ScSpecTypeDef::I32 => "i32".into(),
+        ScSpecTypeDef::U64 => "u64".into(),
+        ScSpecTypeDef::I64 => "i64".into(),
+        ScSpecTypeDef::Timepoint => "Timepoint".into(),
+        ScSpecTypeDef::Duration => "Duration".into(),
+        ScSpecTypeDef::U128 => "u128".into(),
+        ScSpecTypeDef::I128 => "i128".into(),
+        ScSpecTypeDef::U256 => "U256".into(),
+        ScSpecTypeDef::I256 => "I256".into(),
+        ScSpecTypeDef::Bytes => "Bytes".into(),
+        ScSpecTypeDef::String => "String".into(),
+        ScSpecTypeDef::Symbol => "Symbol".into(),
+        ScSpecTypeDef::Address => "Address".into(),
+        ScSpecTypeDef::MuxedAddress => "MuxedAddress".into(),
+        ScSpecTypeDef::Option(o) => format!("Option<{}>", render(&o.value_type)),
+        ScSpecTypeDef::Result(r) => {
+            format!("Result<{}, {}>", render(&r.ok_type), render(&r.error_type))
+        }
+        ScSpecTypeDef::Vec(v) => format!("Vec<{}>", render(&v.element_type)),
+        ScSpecTypeDef::Map(m) => {
+            format!("Map<{}, {}>", render(&m.key_type), render(&m.value_type))
+        }
+        ScSpecTypeDef::Tuple(t) => format!(
+            "({})",
+            t.value_types
+                .iter()
+                .map(render)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        ScSpecTypeDef::BytesN(b) => format!("BytesN<{}>", b.n),
+        ScSpecTypeDef::Udt(u) => u.name.to_utf8_string_lossy(),
+    }
+}

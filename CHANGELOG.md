@@ -1,0 +1,14 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Added
+
+- `sorograft check <old.wasm> <new.wasm>`: compares two builds of a Soroban contract and reports storage, interface, error-code and event compatibility, with stable rule ids SG001–SG304.
+- Struct rules that depend on the soroban-sdk version of the new build, read from `contractmetav0`: on soroban-sdk 29+, adding an `Option` field or removing a field is safe.
+- `sorograft inspect <wasm>`: prints the interface sorograft reads.
+- Text, Markdown and JSON output; exit codes 0 / 1 / 2; `--deny-warnings`.
+- A composite GitHub Action (`action.yml`).
+- Example contracts (`examples/vault-*`) and their builds as test fixtures.

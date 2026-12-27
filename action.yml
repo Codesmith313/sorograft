@@ -1,0 +1,45 @@
+name: sorograft
+description: Fail a pull request whose Soroban contract upgrade breaks storage, callers or events
+author: sorograft-labs
+branding:
+  icon: shield
+  color: purple
+inputs:
+  old:
+    description: Path to the wasm deployed today (for example a fixture committed from the last release)
+    required: true
+  new:
+    description: Path to the wasm this pull request builds
+    required: true
+  deny-warnings:
+    description: Also fail on warnings (renamed arguments, removed events or error codes)
+    required: false
+    default: "false"
+outputs:
+  verdict:
+    description: compatible, needs-attention or breaking
+    value: ${{ steps.check.outputs.verdict }}
+runs:
+  using: composite
+  steps:
+    - name: Install sorograft
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: cargo install --locked --quiet --root "$RUNNER_TEMP/sorograft" --path "$ACTION_PATH"
+    - name: Check upgrade compatibility
+      id: check
+      shell: bash
+      env:
+        OLD: ${{ inputs.old }}
+        NEW: ${{ inputs.new }}
+        DENY: ${{ inputs.deny-warnings }}
+      run: |
+        bin="$RUNNER_TEMP/sorograft/bin/sorograft"
+        args=(check "$OLD" "$NEW")
+        if [ "$DENY" = "true" ]; then args+=(--deny-warnings); fi
+        "$bin" "${args[@]}" --format json > "$RUNNER_TEMP/sorograft.json" || true
+        echo "verdict=$(jq -r .verdict "$RUNNER_TEMP/sorograft.json")" >> "$GITHUB_OUTPUT"
+        "$bin" "${args[@]}" --format markdown >> "$GITHUB_STEP_SUMMARY" || status=$?
+        "$bin" "${args[@]}" || true
+        exit "${status:-0}"

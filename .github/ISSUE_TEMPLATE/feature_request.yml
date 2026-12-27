@@ -1,0 +1,45 @@
+name: Feature request
+description: A new compatibility rule, input source, output format or integration
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: module
+    attributes:
+      label: Module
+      description: Which part of sorograft? See the module map in CONTRIBUTING.md.
+      options:
+        - "module:core — CLI, exit codes, configuration (src/main.rs, src/lib.rs)"
+        - "module:spec — reading the contract spec from wasm (src/spec.rs, src/model.rs)"
+        - "module:rules — compatibility rules and severities (src/compare.rs)"
+        - "module:report — text / markdown / json output (src/report.rs)"
+        - "module:inputs — where builds come from: files, network, git, source (new)"
+        - "module:dx — docs, examples, fixtures, CI, GitHub Action (docs/, examples/, .github/)"
+        - "Not sure"
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What upgrade went wrong, or what can't you check today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What sorograft should do
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Example
+      description: Two contract versions (Rust snippets are fine) and the finding you'd expect.
+      render: rust
+  - type: checkboxes
+    id: conduct
+    attributes:
+      label: Code of Conduct
+      options:
+        - label: I agree to follow this project's [Code of Conduct](https://github.com/sorograft-labs/sorograft/blob/main/CODE_OF_CONDUCT.md).
+          required: true

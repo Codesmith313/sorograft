@@ -1,0 +1,44 @@
+# Configuration
+
+sorograft has no configuration file yet; everything is a flag.
+
+## `sorograft check <old> <new>`
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `-f, --format <text\|markdown\|json>` | `text` | Output format |
+| `--deny-warnings` | off | Exit 1 on warnings too |
+| `--all` | off | Show info findings (additions) in text output |
+
+## `sorograft inspect <wasm>`
+
+Prints what sorograft reads from one wasm: the soroban-sdk version, functions, types, error enums and events. Use `-f json` for the same as JSON.
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Compatible, or only warnings without `--deny-warnings` |
+| 1 | Breaking changes, or warnings with `--deny-warnings` |
+| 2 | Bad input: a file is missing or is not a Soroban contract |
+
+## Output formats
+
+- **text**: a table for the terminal, followed by the verdict. Info findings are hidden unless you pass `--all`.
+- **markdown**: a heading with the verdict and a table linking each rule to [rules.md](rules.md). Made for `$GITHUB_STEP_SUMMARY` and PR comments.
+- **json**: for scripts. The shape is stable within `format_version`:
+
+```json
+{
+  "format_version": 1,
+  "verdict": "breaking",
+  "breaking": 7,
+  "warnings": 1,
+  "info": 0,
+  "findings": [
+    { "rule": "SG102", "severity": "breaking", "area": "storage", "subject": "Config.cap", "message": "..." }
+  ]
+}
+```
+
+`verdict` is one of `compatible`, `needs-attention` or `breaking`.

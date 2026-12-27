@@ -1,0 +1,132 @@
+//! Printing findings as a terminal table, Markdown (for PR comments and job
+//! summaries) or JSON (for scripts).
+
+use serde::Serialize;
+
+use crate::compare::{Finding, Severity};
+
+/// The overall answer to "can I ship this upgrade?".
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Verdict {
+    /// Nothing changed, or only additions.
+    Compatible,
+    /// Works on chain; clients or bindings need attention.
+    NeedsAttention,
+    /// Something deployed today breaks after the upgrade.
+    Breaking,
+}
+
+impl Verdict {
+    pub fn of(findings: &[Finding]) -> Self {
+        match findings.iter().map(|f| f.severity).max() {
+            Some(Severity::Breaking) => Verdict::Breaking,
+            Some(Severity::Warning) => Verdict::NeedsAttention,
+            _ => Verdict::Compatible,
+        }
+    }
+
+    pub fn headline(self) -> &'static str {
+        match self {
+            Verdict::Compatible => "compatible: safe to upgrade",
+            Verdict::NeedsAttention => {
+                "needs attention: safe on chain, but clients or bindings are affected"
+            }
+            Verdict::Breaking => "breaking: this upgrade breaks something that works today",
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct JsonReport<'a> {
+    format_version: u32,
+    verdict: Verdict,
+    breaking: usize,
+    warnings: usize,
+    info: usize,
+    findings: &'a [Finding],
+}
+
+fn count(findings: &[Finding], s: Severity) -> usize {
+    findings.iter().filter(|f| f.severity == s).count()
+}
+
+pub fn json(findings: &[Finding]) -> String {
+    serde_json::to_string_pretty(&JsonReport {
+        format_version: 1,
+        verdict: Verdict::of(findings),
+        breaking: count(findings, Severity::Breaking),
+        warnings: count(findings, Severity::Warning),
+        info: count(findings, Severity::Info),
+        findings,
+    })
+    .expect("report serialises")
+}
+
+pub fn text(findings: &[Finding], show_info: bool) -> String {
+    let mut out = String::new();
+    let shown: Vec<&Finding> = findings
+        .iter()
+        .filter(|f| show_info || f.severity != Severity::Info)
+        .collect();
+    let w_sub = shown.iter().map(|f| f.subject.len()).max().unwrap_or(0);
+    for f in &shown {
+        out.push_str(&format!(
+            "{:<8}  {}  {:<9}  {:<w_sub$}  {}\n",
+            f.severity.to_string(),
+            f.rule,
+            f.area.to_string(),
+            f.subject,
+            f.message,
+        ));
+    }
+    let hidden = findings.len() - shown.len();
+    if !shown.is_empty() {
+        out.push('\n');
+    }
+    out.push_str(&summary(findings));
+    if hidden > 0 {
+        out.push_str(&format!(
+            " ({hidden} info finding(s) hidden; --all shows them)"
+        ));
+    }
+    out.push('\n');
+    out
+}
+
+fn summary(findings: &[Finding]) -> String {
+    format!(
+        "{} ({} breaking, {} warning(s), {} info)",
+        Verdict::of(findings).headline(),
+        count(findings, Severity::Breaking),
+        count(findings, Severity::Warning),
+        count(findings, Severity::Info),
+    )
+}
+
+pub fn markdown(findings: &[Finding]) -> String {
+    let verdict = Verdict::of(findings);
+    let icon = match verdict {
+        Verdict::Compatible => "✅",
+        Verdict::NeedsAttention => "⚠️",
+        Verdict::Breaking => "❌",
+    };
+    let mut out = format!("### sorograft: {icon} {}\n\n", summary(findings));
+    if findings.is_empty() {
+        out.push_str("No interface, storage or event changes.\n");
+        return out;
+    }
+    out.push_str("| severity | rule | area | subject | what it means |\n|---|---|---|---|---|\n");
+    for f in findings {
+        out.push_str(&format!(
+            "| {} | [{}](https://github.com/sorograft-labs/sorograft/blob/main/docs/rules.md#{}) | {} | `{}` | {} |\n",
+            f.severity,
+            f.rule,
+            f.rule.to_lowercase(),
+            f.area,
+            f.subject.replace('|', "\\|"),
+            f.message.replace('|', "\\|"),
+        ));
+    }
+    out
+}

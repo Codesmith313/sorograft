@@ -1,0 +1,10 @@
+[book]
+title = "sorograft"
+src = "docs"
+language = "en"
+
+[build]
+build-dir = "book"
+
+[output.html]
+git-repository-url = "https://github.com/sorograft-labs/sorograft"

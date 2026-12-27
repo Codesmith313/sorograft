@@ -1,0 +1,178 @@
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand, ValueEnum};
+use sorograft::compare::{compare, Severity};
+use sorograft::report::{self, Verdict};
+use sorograft::spec;
+
+/// Catch breaking Soroban contract upgrades before they ship.
+#[derive(Parser)]
+#[command(version, about)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Compare the deployed build with the new one and report what breaks
+    Check {
+        /// The wasm that is deployed today
+        old: PathBuf,
+        /// The wasm you are about to upgrade to
+        new: PathBuf,
+        /// Output format
+        #[arg(short, long, value_enum, default_value_t = Format::Text)]
+        format: Format,
+        /// Also fail (exit 1) on warnings, not only on breaking changes
+        #[arg(long)]
+        deny_warnings: bool,
+        /// Show info findings (additions) in the text output too
+        #[arg(long)]
+        all: bool,
+    },
+    /// Print the interface sorograft reads from a wasm: functions, types,
+    /// errors and events
+    Inspect {
+        wasm: PathBuf,
+        /// Output format (text or json)
+        #[arg(short, long, value_enum, default_value_t = Format::Text)]
+        format: Format,
+    },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Format {
+    Text,
+    Markdown,
+    Json,
+}
+
+/// Exit codes: 0 safe, 1 breaking (or warnings with --deny-warnings),
+/// 2 bad input. Documented in docs/exit-codes.md.
+fn main() -> ExitCode {
+    match run(Cli::parse()) {
+        Ok(code) => code,
+        Err(e) => {
+            eprintln!("error: {e}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn run(cli: Cli) -> Result<ExitCode, spec::SpecError> {
+    match cli.command {
+        Command::Check {
+            old,
+            new,
+            format,
+            deny_warnings,
+            all,
+        } => {
+            let findings = compare(&spec::load(&old)?, &spec::load(&new)?);
+            match format {
+                Format::Text => print!("{}", report::text(&findings, all)),
+                Format::Markdown => print!("{}", report::markdown(&findings)),
+                Format::Json => println!("{}", report::json(&findings)),
+            }
+            let fail = match Verdict::of(&findings) {
+                Verdict::Breaking => true,
+                Verdict::NeedsAttention => deny_warnings,
+                Verdict::Compatible => false,
+            };
+            debug_assert!(!fail || findings.iter().any(|f| f.severity >= Severity::Warning));
+            Ok(if fail {
+                ExitCode::from(1)
+            } else {
+                ExitCode::SUCCESS
+            })
+        }
+        Command::Inspect { wasm, format } => {
+            let iface = spec::load(&wasm)?;
+            match format {
+                Format::Json => println!(
+                    "{}",
+                    serde_json::to_string_pretty(&iface).expect("interface serialises")
+                ),
+                _ => print!("{}", inspect_text(&iface)),
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+    }
+}
+
+fn inspect_text(i: &sorograft::model::Interface) -> String {
+    let mut out = format!(
+        "built with soroban-sdk {}\n",
+        i.sdk_version.as_deref().unwrap_or("(not recorded)")
+    );
+    let params = |ps: &[sorograft::model::Param]| {
+        ps.iter()
+            .map(|p| format!("{}: {}", p.name, p.ty))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    out.push_str("functions\n");
+    for (n, f) in &i.functions {
+        out.push_str(&format!(
+            "  {n}({}){}\n",
+            params(&f.inputs),
+            f.output
+                .as_ref()
+                .map(|o| format!(" -> {o}"))
+                .unwrap_or_default()
+        ));
+    }
+    if !i.structs.is_empty() {
+        out.push_str("structs\n");
+        for (n, s) in &i.structs {
+            out.push_str(&format!("  {n} {{ {} }}\n", params(&s.fields)));
+        }
+    }
+    if !i.unions.is_empty() {
+        out.push_str("enums with data\n");
+        for (n, u) in &i.unions {
+            let cases: Vec<String> = u
+                .cases
+                .iter()
+                .map(|(c, t)| {
+                    if t.is_empty() {
+                        c.clone()
+                    } else {
+                        format!("{c}({})", t.join(", "))
+                    }
+                })
+                .collect();
+            out.push_str(&format!("  {n} {{ {} }}\n", cases.join(", ")));
+        }
+    }
+    for (title, map) in [("integer enums", &i.enums), ("errors", &i.errors)] {
+        if !map.is_empty() {
+            out.push_str(title);
+            out.push('\n');
+            for (n, e) in map {
+                let cases: Vec<String> =
+                    e.cases.iter().map(|(c, v)| format!("{c} = {v}")).collect();
+                out.push_str(&format!("  {n} {{ {} }}\n", cases.join(", ")));
+            }
+        }
+    }
+    if !i.events.is_empty() {
+        out.push_str("events\n");
+        for (n, e) in &i.events {
+            out.push_str(&format!(
+                "  {n} topics [{}{}] data {} ({})\n",
+                e.prefix_topics.join(", "),
+                if e.topics.is_empty() {
+                    String::new()
+                } else {
+                    format!(", {}", params(&e.topics))
+                },
+                e.data_format,
+                params(&e.data)
+            ));
+        }
+    }
+    out
+}

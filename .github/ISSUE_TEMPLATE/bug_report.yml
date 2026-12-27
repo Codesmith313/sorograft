@@ -1,0 +1,59 @@
+name: Bug report
+description: sorograft reported something wrong, missed a breaking change, or crashed
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. The module you pick below is added as a `module:*` label automatically.
+        A missed breaking change (a false "compatible") is the most important kind of bug: please include both wasm files or their `sorograft inspect` output.
+  - type: dropdown
+    id: module
+    attributes:
+      label: Module
+      description: Which part of sorograft? See the module map in CONTRIBUTING.md.
+      options:
+        - "module:core — CLI, exit codes, configuration (src/main.rs, src/lib.rs)"
+        - "module:spec — reading the contract spec from wasm (src/spec.rs, src/model.rs)"
+        - "module:rules — compatibility rules and severities (src/compare.rs)"
+        - "module:report — text / markdown / json output (src/report.rs)"
+        - "module:inputs — where builds come from: files, network, git, source (new)"
+        - "module:dx — docs, examples, fixtures, CI, GitHub Action (docs/, examples/, .github/)"
+        - "Not sure"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The full command and its output.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: For a wrong verdict, say what actually breaks (or doesn't) on chain after the upgrade.
+    validations:
+      required: true
+  - type: textarea
+    id: inspect
+    attributes:
+      label: sorograft inspect output for both builds
+      render: text
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      value: |
+        - sorograft --version:
+        - OS:
+        - Contracts built with soroban-sdk version:
+  - type: checkboxes
+    id: conduct
+    attributes:
+      label: Code of Conduct
+      options:
+        - label: I agree to follow this project's [Code of Conduct](https://github.com/sorograft-labs/sorograft/blob/main/CODE_OF_CONDUCT.md).
+          required: true
