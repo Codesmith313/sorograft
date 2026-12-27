@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- `check` reports both paths when neither can be read, and warns when old and new are the same build.
+- `inspect` headings show counts, e.g. `functions (5)`.
+- Clearer messages for `Option<T>` to `T` fields (SG104) and unit/tuple variant changes (SG112); counts in the verdict line are pluralised.
+
 ### Added
 
 - `sorograft check <old.wasm> <new.wasm>`: compares two builds of a Soroban contract and reports storage, interface, error-code and event compatibility, with stable rule ids SG001–SG304.

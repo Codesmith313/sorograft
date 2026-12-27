@@ -378,6 +378,17 @@ fn structure(name: &str, before: &Struct, after: &Struct, lenient: bool, out: &m
                 format!("{name}.{}", b.name),
                 format!("field made optional (`{}` to `{}`): stored values still decode", b.ty, after.fields[i].ty),
             ),
+            Some(i) if b.ty == format!("Option<{}>", after.fields[i].ty) => push(
+                out,
+                "SG104",
+                Severity::Breaking,
+                Area::Storage,
+                format!("{name}.{}", b.name),
+                format!(
+                    "field no longer optional (`{}` to `{}`): stored values holding `None` no longer decode",
+                    b.ty, after.fields[i].ty
+                ),
+            ),
             Some(i) if after.fields[i].ty != b.ty => push(
                 out,
                 "SG104",
@@ -462,9 +473,12 @@ fn union(name: &str, before: &Union, after: &Union, out: &mut Vec<Finding>) {
                 Area::Storage,
                 format!("{name}::{case}"),
                 format!(
-                    "variant payload changed from ({}) to ({}): stored values using it no longer decode, and storage keys built from it point at different entries",
-                    payload.join(", "),
-                    p.join(", ")
+                    "{}: stored values using it no longer decode, and storage keys built from it point at different entries",
+                    match (payload.is_empty(), p.is_empty()) {
+                        (true, _) => format!("unit variant now carries ({})", p.join(", ")),
+                        (_, true) => format!("variant no longer carries ({}), it is a unit variant", payload.join(", ")),
+                        _ => format!("variant payload changed from ({}) to ({})", payload.join(", "), p.join(", ")),
+                    }
                 ),
             ),
             Some(_) => {}
@@ -746,6 +760,35 @@ mod tests {
                 &with_struct(vec![p("admin", "Address"), p("fee", "Option<u32>")])
             ),
             ["SG107"]
+        );
+    }
+
+    #[test]
+    fn messages_explain_option_and_unit_changes() {
+        let old = with_struct(vec![p("fee", "Option<u32>")]);
+        let f = compare(&old, &with_struct(vec![p("fee", "u32")]));
+        assert_eq!(f[0].rule, "SG104");
+        assert!(f[0].message.contains("`None`"), "{}", f[0].message);
+
+        let mk = |payload: &[&str]| {
+            let mut i = Interface::default();
+            i.unions.insert(
+                "DataKey".into(),
+                Union {
+                    cases: [(
+                        "Admin".to_string(),
+                        payload.iter().map(|s| s.to_string()).collect(),
+                    )]
+                    .into(),
+                },
+            );
+            i
+        };
+        let f = compare(&mk(&[]), &mk(&["u32"]));
+        assert!(
+            f[0].message.starts_with("unit variant now carries (u32)"),
+            "{}",
+            f[0].message
         );
     }
 
