@@ -11,7 +11,7 @@ use crate::model::{Event, Function, IntEnum, Interface, Param, Struct, Union};
 
 #[derive(Debug, thiserror::Error)]
 pub enum SpecError {
-    #[error("reading {path}: {source}")]
+    #[error("reading {path}: {source}{}", contract_id_hint(path))]
     Read {
         path: String,
         source: std::io::Error,
@@ -20,6 +20,26 @@ pub enum SpecError {
         "{path} has no contract spec: {reason} (is it a Soroban contract built with soroban-sdk?)"
     )]
     NoSpec { path: String, reason: String },
+}
+
+/// Whether `s` looks like a contract strkey: `C` and 55 more base32
+/// characters (A-Z, 2-7).
+pub fn looks_like_contract_id(s: &str) -> bool {
+    s.len() == 56
+        && s.starts_with('C')
+        && s.bytes()
+            .all(|b| b.is_ascii_uppercase() || (b'2'..=b'7').contains(&b))
+}
+
+/// When a "path" is really a contract ID, say how to get its wasm.
+fn contract_id_hint(path: &str) -> String {
+    if looks_like_contract_id(path) {
+        format!(
+            "\n  hint: that looks like a contract ID, not a file. Fetch its wasm first:\n  stellar contract fetch --id {path} --network <network> -o deployed.wasm"
+        )
+    } else {
+        String::new()
+    }
 }
 
 /// Reads the `contractspecv0` custom section of the wasm at `path`.
