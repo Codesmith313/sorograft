@@ -112,3 +112,12 @@ fn contract_id_as_path_gets_a_fetch_hint() {
     assert_eq!(code, 2);
     assert!(err.contains("stellar contract fetch --id"), "{err}");
 }
+
+#[test]
+fn completions_for_every_shell() {
+    for shell in ["bash", "zsh", "fish", "powershell", "elvish"] {
+        let (code, out) = sorograft(&["completions", shell]);
+        assert_eq!(code, 0, "{shell}");
+        assert!(out.contains("sorograft"), "{shell}: {out}");
+    }
+}

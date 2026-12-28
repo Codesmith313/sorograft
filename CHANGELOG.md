@@ -14,6 +14,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - A composite GitHub Action (`action.yml`).
 - Example contracts (`examples/vault-*`) and their builds as test fixtures.
 - A hint with the `stellar contract fetch` command when a path is really a contract ID (#59).
+- `sorograft completions <bash|zsh|fish|powershell|elvish>` (#7).
 
 ### Changed
 

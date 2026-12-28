@@ -17,6 +17,19 @@ cargo install --locked --path .
 
 Prebuilt binaries and a crates.io release will follow the first tagged version.
 
+## Shell completions
+
+```sh
+# zsh: put it on your $fpath
+sorograft completions zsh > ~/.zfunc/_sorograft
+# bash
+sorograft completions bash > ~/.local/share/bash-completion/completions/sorograft
+# fish
+sorograft completions fish > ~/.config/fish/completions/sorograft.fish
+# PowerShell: add to your profile
+sorograft completions powershell | Out-String | Invoke-Expression
+```
+
 ## Getting the two wasm files
 
 **The new build:** `stellar contract build` writes it to `target/wasm32v1-none/release/<name>.wasm`.

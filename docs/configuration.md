@@ -20,6 +20,10 @@ stellar contract fetch --id CABC... --network testnet | sorograft check - target
 
 Prints what sorograft reads from one wasm: the soroban-sdk version, functions, types, error enums and events. Use `-f json` for the same as JSON.
 
+## `sorograft completions <shell>`
+
+Prints a completion script for `bash`, `zsh`, `fish`, `powershell` or `elvish`. See [install](install.md#shell-completions).
+
 ## Exit codes
 
 | Code | Meaning |
