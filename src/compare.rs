@@ -78,9 +78,10 @@ pub struct Finding {
 
 /// Every rule id sorograft can report. docs/rules.md documents each one.
 pub const RULE_IDS: &[&str] = &[
-    "SG001", "SG002", "SG003", "SG004", "SG005", "SG006", "SG007", "SG008", "SG101", "SG102",
-    "SG103", "SG104", "SG105", "SG106", "SG107", "SG111", "SG112", "SG113", "SG121", "SG122",
-    "SG123", "SG124", "SG131", "SG201", "SG202", "SG203", "SG301", "SG302", "SG303", "SG304",
+    "SG001", "SG002", "SG003", "SG004", "SG005", "SG006", "SG007", "SG008", "SG009", "SG101",
+    "SG102", "SG103", "SG104", "SG105", "SG106", "SG107", "SG111", "SG112", "SG113", "SG121",
+    "SG122", "SG123", "SG124", "SG131", "SG201", "SG202", "SG203", "SG204", "SG301", "SG302",
+    "SG303", "SG304",
 ];
 
 /// docs/rules.md, embedded so the CLI can explain rules offline.
@@ -197,7 +198,11 @@ fn functions(old: &Interface, new: &Interface, out: &mut Vec<Finding>) {
             Severity::Warning,
             Area::Interface,
             CONSTRUCTOR,
-            "constructor changed: the change will not run on upgrade, only on new deployments",
+            format!(
+                "constructor changed from ({}) to ({}): the change will not run on upgrade, only on new deployments, and deploy scripts must pass the new arguments",
+                signature(&b.inputs),
+                signature(&a.inputs)
+            ),
         ),
         _ => {}
     }
@@ -239,6 +244,15 @@ fn functions(old: &Interface, new: &Interface, out: &mut Vec<Finding>) {
     }
 }
 
+/// `admin: Address, token: Address`
+fn signature(params: &[Param]) -> String {
+    params
+        .iter()
+        .map(|p| format!("{}: {}", p.name, p.ty))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 fn function(name: &str, before: &Function, after: &Function, out: &mut Vec<Finding>) {
     if before.inputs.len() != after.inputs.len() {
         push(
@@ -269,6 +283,29 @@ fn function(name: &str, before: &Function, after: &Function, out: &mut Vec<Findi
                         a.ty
                     ),
                 );
+            } else if let Some(j) = before
+                .inputs
+                .iter()
+                .position(|o| o.name == a.name && o.ty == a.ty)
+                .filter(|j| *j != i)
+            {
+                // Same type, but the name that was at position j is now at
+                // position i: the arguments were reordered.
+                push(
+                    out,
+                    "SG009",
+                    Severity::Breaking,
+                    Area::Interface,
+                    format!("{name}({})", a.name),
+                    format!(
+                        "argument `{}` moved from position {} to {}: calls are positional, so existing callers now pass their `{}` value as `{}`",
+                        a.name,
+                        j + 1,
+                        i + 1,
+                        b.name,
+                        a.name
+                    ),
+                );
             } else if b.name != a.name {
                 push(
                     out,
@@ -286,7 +323,28 @@ fn function(name: &str, before: &Function, after: &Function, out: &mut Vec<Findi
             }
         }
     }
-    if before.output != after.output {
+    let old_out = before.output.as_deref().unwrap_or("()");
+    let became_fallible = after
+        .output
+        .as_deref()
+        .and_then(|o| o.strip_prefix("Result<"))
+        .is_some_and(|rest| rest.starts_with(&format!("{old_out}, ")));
+    if became_fallible {
+        // The host returns Ok(v) as plain v and turns Err(code) into a
+        // contract failure (soroban-env-host, host/frame.rs), so successful
+        // calls see the same value and failures were always possible.
+        push(
+            out,
+            "SG005",
+            Severity::Warning,
+            Area::Interface,
+            name,
+            format!(
+                "now fallible (`{old_out}` to `{}`): on chain a success returns the same value and an error is a contract failure, but generated bindings now return a Result",
+                after.output.as_deref().unwrap_or("()")
+            ),
+        );
+    } else if before.output != after.output {
         push(
             out,
             "SG005",
@@ -627,6 +685,32 @@ fn errors(old: &Interface, new: &Interface, out: &mut Vec<Finding>) {
             .collect()
     };
     let (before, after) = (codes(old), codes(new));
+    // Same codes and case names under a different enum name: nothing
+    // changes on chain, but bindings name the enum.
+    let cases = |i: &Interface| -> Vec<(u32, String)> {
+        let mut v: Vec<_> = i
+            .errors
+            .values()
+            .flat_map(|e| e.cases.iter().map(|(c, v)| (*v, c.clone())))
+            .collect();
+        v.sort();
+        v
+    };
+    let names = |i: &Interface| i.errors.keys().cloned().collect::<Vec<_>>();
+    if !before.is_empty() && cases(old) == cases(new) && names(old) != names(new) {
+        push(
+            out,
+            "SG204",
+            Severity::Info,
+            Area::Errors,
+            names(new).join(", "),
+            format!(
+                "error enum renamed from `{}` to `{}` with the same codes: clients see only codes, but generated bindings use the new name",
+                names(old).join(", "),
+                names(new).join(", ")
+            ),
+        );
+    }
     for (code, name) in &before {
         match after.iter().find(|(c, _)| c == code) {
             None => push(
@@ -713,7 +797,23 @@ fn event(name: &str, before: &Event, after: &Event, out: &mut Vec<Finding>) {
             ),
         );
     }
-    if before.data != after.data || before.data_format != after.data_format {
+    if before.data == after.data && before.data_format != after.data_format {
+        // Same fields, different encoding: worth its own explanation.
+        push(
+            out,
+            "SG303",
+            Severity::Breaking,
+            Area::Events,
+            name,
+            format!(
+                "data format changed from {} to {} with the same fields ({}): the event body is encoded differently, so consumers decoding it as {} will fail",
+                before.data_format,
+                after.data_format,
+                sig(&after.data),
+                before.data_format
+            ),
+        );
+    } else if before.data != after.data || before.data_format != after.data_format {
         push(
             out,
             "SG303",
@@ -1021,6 +1121,158 @@ mod tests {
             assert!(doc.starts_with(&format!("## {id}:")), "{id}: {doc}");
         }
         assert!(explain("sg999").is_none());
+    }
+
+    fn with_event(data_format: &str, data: Vec<Param>) -> Interface {
+        let mut i = Interface::default();
+        i.events.insert(
+            "Deposited".into(),
+            Event {
+                prefix_topics: vec!["deposited".into()],
+                topics: vec![],
+                data,
+                data_format: data_format.into(),
+            },
+        );
+        i
+    }
+
+    #[test]
+    fn event_data_format_change_is_explained() {
+        let old = with_event("map", vec![p("amount", "i128")]);
+        let f = compare(&old, &with_event("vec", vec![p("amount", "i128")]));
+        assert_eq!(f.len(), 1);
+        assert_eq!(f[0].rule, "SG303");
+        assert!(
+            f[0].message
+                .starts_with("data format changed from map to vec"),
+            "{}",
+            f[0].message
+        );
+        let f = compare(&old, &with_event("map", vec![p("amount", "u64")]));
+        assert!(
+            f[0].message.starts_with("data changed from"),
+            "{}",
+            f[0].message
+        );
+    }
+
+    #[test]
+    fn reordered_arguments_are_breaking() {
+        let mk = |inputs: Vec<Param>| {
+            let mut i = Interface::default();
+            i.functions.insert(
+                "transfer".into(),
+                Function {
+                    inputs,
+                    output: None,
+                },
+            );
+            i
+        };
+        let old = mk(vec![
+            p("from", "Address"),
+            p("to", "Address"),
+            p("amount", "i128"),
+        ]);
+        let new = mk(vec![
+            p("to", "Address"),
+            p("from", "Address"),
+            p("amount", "i128"),
+        ]);
+        let f = compare(&old, &new);
+        assert_eq!(
+            f.iter().map(|f| f.rule).collect::<Vec<_>>(),
+            ["SG009", "SG009"]
+        );
+        assert!(f.iter().all(|f| f.severity == Severity::Breaking));
+        assert!(
+            f[0].message.contains("moved from position"),
+            "{}",
+            f[0].message
+        );
+        // A plain rename is still SG004.
+        let renamed = mk(vec![
+            p("sender", "Address"),
+            p("to", "Address"),
+            p("amount", "i128"),
+        ]);
+        assert_eq!(rules(&old, &renamed), ["SG004"]);
+    }
+
+    #[test]
+    fn becoming_fallible_is_a_warning() {
+        let mk = |output: Option<&str>| {
+            let mut i = Interface::default();
+            i.functions.insert(
+                "withdraw".into(),
+                Function {
+                    inputs: vec![],
+                    output: output.map(Into::into),
+                },
+            );
+            i
+        };
+        let f = compare(&mk(Some("i128")), &mk(Some("Result<i128, VaultError>")));
+        assert_eq!((f[0].rule, f[0].severity), ("SG005", Severity::Warning));
+        let f = compare(&mk(None), &mk(Some("Result<(), VaultError>")));
+        assert_eq!(f[0].severity, Severity::Warning);
+        // A different success type is still breaking.
+        let f = compare(&mk(Some("i128")), &mk(Some("Result<u64, VaultError>")));
+        assert_eq!(f[0].severity, Severity::Breaking);
+    }
+
+    #[test]
+    fn constructor_change_shows_arguments() {
+        let mk = |inputs: Vec<Param>| {
+            let mut i = Interface::default();
+            i.functions.insert(
+                "__constructor".into(),
+                Function {
+                    inputs,
+                    output: None,
+                },
+            );
+            i
+        };
+        let old = mk(vec![p("admin", "Address"), p("token", "Address")]);
+        let new = mk(vec![p("admin", "Address")]);
+        let f = compare(&old, &new);
+        assert_eq!((f[0].rule, f[0].severity), ("SG007", Severity::Warning));
+        assert!(
+            f[0].message
+                .contains("from (admin: Address, token: Address) to (admin: Address)"),
+            "{}",
+            f[0].message
+        );
+    }
+
+    #[test]
+    fn renamed_error_enum_is_info() {
+        let mk = |name: &str, cases: &[(&str, u32)]| {
+            let mut i = Interface::default();
+            i.errors.insert(
+                name.into(),
+                IntEnum {
+                    cases: cases.iter().map(|(c, v)| (c.to_string(), *v)).collect(),
+                },
+            );
+            i
+        };
+        let cases = [("InsufficientBalance", 1), ("Paused", 2)];
+        let f = compare(&mk("VaultError", &cases), &mk("Error", &cases));
+        assert_eq!(
+            rules(&mk("VaultError", &cases), &mk("Error", &cases)),
+            ["SG204"]
+        );
+        assert!(
+            f[0].message.contains("from `VaultError` to `Error`"),
+            "{}",
+            f[0].message
+        );
+        // A renamed enum with a renumbered case is not just a rename.
+        let moved = [("InsufficientBalance", 1), ("Paused", 3)];
+        assert!(!rules(&mk("VaultError", &cases), &mk("Error", &moved)).contains(&"SG204"));
     }
 
     #[test]

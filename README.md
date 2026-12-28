@@ -73,7 +73,7 @@ The action writes the report to the job summary and fails the job on a breaking 
 | Area | Breaking | Warning | Info |
 |---|---|---|---|
 | **Storage** (`#[contracttype]`) | required struct field added; field retyped; field removed (before soroban-sdk 29); tuple-struct position changed; enum variant removed or payload changed; integer-enum value changed or removed; type removed or changed kind | | `Option` field added or field removed (soroban-sdk 29+, which decodes structs leniently), field made `Option`, variant or case added, fields reordered, type added |
-| **Interface** (functions) | function removed; argument count, type or return type changed; `upgrade` removed (no further upgrades possible) | argument renamed (bindings and CLI use names); constructor added or changed (never runs on upgrade) | function added |
+| **Interface** (functions) | function removed; argument count, type or return type changed; arguments of the same type reordered; `upgrade` removed (no further upgrades possible) | argument renamed (bindings and CLI use names); constructor added or changed (never runs on upgrade) | function added |
 | **Errors** (`#[contracterror]`) | an existing code now means something else | code removed | code added |
 | **Events** (`#[contractevent]`) | topics or data shape changed | event removed | event added |
 

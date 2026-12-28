@@ -8,10 +8,11 @@ Every finding has a stable id. `sorograft explain <id>` prints any section below
 | [SG002](#sg002) | breaking | interface | Argument count changed |
 | [SG003](#sg003) | breaking | interface | Argument type changed |
 | [SG004](#sg004) | warning | interface | Argument renamed |
-| [SG005](#sg005) | breaking | interface | Return type changed |
+| [SG005](#sg005) | breaking (warning for `T` to `Result<T, E>`) | interface | Return type changed |
 | [SG006](#sg006) | info | interface | Function added |
 | [SG007](#sg007) | warning | interface | Constructor added or changed |
 | [SG008](#sg008) | breaking | interface | `upgrade` removed |
+| [SG009](#sg009) | breaking | interface | Arguments of the same type reordered |
 | [SG101](#sg101) | breaking | storage | Type removed |
 | [SG102](#sg102) | breaking (info for an `Option` field on soroban-sdk 29+) | storage | Field added (or tuple-struct length changed) |
 | [SG103](#sg103) | breaking before soroban-sdk 29, info from 29 | storage | Field removed |
@@ -30,6 +31,7 @@ Every finding has a stable id. `sorograft explain <id>` prints any section below
 | [SG201](#sg201) | warning | errors | Error code removed |
 | [SG202](#sg202) | breaking | errors | Error code now means something else |
 | [SG203](#sg203) | info | errors | Error code added |
+| [SG204](#sg204) | info | errors | Error enum renamed, same codes |
 | [SG301](#sg301) | warning | events | Event removed |
 | [SG302](#sg302) | breaking | events | Event topics changed |
 | [SG303](#sg303) | breaking | events | Event data changed |
@@ -77,6 +79,8 @@ Every finding has a stable id. `sorograft explain <id>` prints any section below
 
 **What to do:** Add a new function.
 
+**Exception: becoming fallible.** `T` to `Result<T, E>` (including `()` to `Result<(), E>`) is a **warning**. The host returns `Ok(v)` as plain `v` and turns `Err(code)` into a contract failure (soroban-env-host, `host/frame.rs`). So a successful call returns exactly what it did before, and callers already had to handle failures. Only generated bindings change: their method now returns a `Result`.
+
 <a id="sg006"></a>
 
 ## SG006: Function added
@@ -91,6 +95,8 @@ Every finding has a stable id. `sorograft explain <id>` prints any section below
 
 **What to do:** Initialise new state lazily, or in a one-off `migrate` function called right after the upgrade.
 
+When the constructor changes, the finding shows its old and new arguments, because deploy scripts for new instances must pass the new ones.
+
 <a id="sg008"></a>
 
 ## SG008: `upgrade` removed
@@ -98,6 +104,14 @@ Every finding has a stable id. `sorograft explain <id>` prints any section below
 **breaking**, interface. The conventional upgrade entry point is gone: once this build is live, nothing can call `update_current_contract_wasm` again and the contract is frozen.
 
 **What to do:** Keep an upgrade function, unless freezing the contract is deliberate.
+
+<a id="sg009"></a>
+
+## SG009: Arguments of the same type reordered
+
+**breaking**, interface. `transfer(from: Address, to: Address)` becoming `transfer(to: Address, from: Address)` keeps every type in place, so nothing fails to decode. But calls are positional: every existing caller now passes its `from` value as `to`. That silently does the wrong thing rather than failing, which makes it worse than SG003.
+
+**What to do:** keep the old order, or add a new function and deprecate the old one.
 
 <a id="sg101"></a>
 
@@ -230,6 +244,12 @@ An unknown SDK version is treated as strict. A tuple struct is stored as a vecto
 
 **info**, errors. Additive.
 
+<a id="sg204"></a>
+
+## SG204: Error enum renamed, same codes
+
+**info**, errors. Renaming `VaultError` to `Error` while keeping every case and number changes nothing on chain: clients see a contract error only as its number. Generated TypeScript bindings and Rust clients name the enum, though, so code importing the old name needs updating.
+
 <a id="sg301"></a>
 
 ## SG301: Event removed
@@ -251,6 +271,8 @@ An unknown SDK version is treated as strict. A tuple struct is stored as a vecto
 **breaking**, events. Consumers decoding the event body as the old shape fail.
 
 **What to do:** As SG302.
+
+A change of data format alone (`single-value`, `vec`, `map`) with the same fields gets its own message: the values are the same, but the event body is a different shape.
 
 <a id="sg304"></a>
 
