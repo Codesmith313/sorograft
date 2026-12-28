@@ -31,6 +31,7 @@ Every finding has a stable id. `sorograft explain <id>` prints any section below
 | [SG201](#sg201) | warning | errors | Error code removed |
 | [SG202](#sg202) | breaking | errors | Error code now means something else |
 | [SG203](#sg203) | info | errors | Error code added |
+| [SG204](#sg204) | info | errors | Error enum renamed, same codes |
 | [SG301](#sg301) | warning | events | Event removed |
 | [SG302](#sg302) | breaking | events | Event topics changed |
 | [SG303](#sg303) | breaking | events | Event data changed |
@@ -242,6 +243,12 @@ An unknown SDK version is treated as strict. A tuple struct is stored as a vecto
 ## SG203: Error code added
 
 **info**, errors. Additive.
+
+<a id="sg204"></a>
+
+## SG204: Error enum renamed, same codes
+
+**info**, errors. Renaming `VaultError` to `Error` while keeping every case and number changes nothing on chain: clients see a contract error only as its number. Generated TypeScript bindings and Rust clients name the enum, though, so code importing the old name needs updating.
 
 <a id="sg301"></a>
 

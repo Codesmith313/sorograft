@@ -80,8 +80,8 @@ pub struct Finding {
 pub const RULE_IDS: &[&str] = &[
     "SG001", "SG002", "SG003", "SG004", "SG005", "SG006", "SG007", "SG008", "SG009", "SG101",
     "SG102", "SG103", "SG104", "SG105", "SG106", "SG107", "SG111", "SG112", "SG113", "SG121",
-    "SG122", "SG123", "SG124", "SG131", "SG201", "SG202", "SG203", "SG301", "SG302", "SG303",
-    "SG304",
+    "SG122", "SG123", "SG124", "SG131", "SG201", "SG202", "SG203", "SG204", "SG301", "SG302",
+    "SG303", "SG304",
 ];
 
 /// docs/rules.md, embedded so the CLI can explain rules offline.
@@ -685,6 +685,32 @@ fn errors(old: &Interface, new: &Interface, out: &mut Vec<Finding>) {
             .collect()
     };
     let (before, after) = (codes(old), codes(new));
+    // Same codes and case names under a different enum name: nothing
+    // changes on chain, but bindings name the enum.
+    let cases = |i: &Interface| -> Vec<(u32, String)> {
+        let mut v: Vec<_> = i
+            .errors
+            .values()
+            .flat_map(|e| e.cases.iter().map(|(c, v)| (*v, c.clone())))
+            .collect();
+        v.sort();
+        v
+    };
+    let names = |i: &Interface| i.errors.keys().cloned().collect::<Vec<_>>();
+    if !before.is_empty() && cases(old) == cases(new) && names(old) != names(new) {
+        push(
+            out,
+            "SG204",
+            Severity::Info,
+            Area::Errors,
+            names(new).join(", "),
+            format!(
+                "error enum renamed from `{}` to `{}` with the same codes: clients see only codes, but generated bindings use the new name",
+                names(old).join(", "),
+                names(new).join(", ")
+            ),
+        );
+    }
     for (code, name) in &before {
         match after.iter().find(|(c, _)| c == code) {
             None => push(
