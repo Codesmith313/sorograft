@@ -59,6 +59,8 @@ Every finding has a stable id. `sorograft explain <id>` prints any section below
 
 **What to do:** As SG002.
 
+**About `Val`:** a parameter typed `Val` accepts any value. Changing `u32` to `Val` therefore widens the parameter, so old calls still work, but it is reported as SG003 today ([#27](https://github.com/sorograft-labs/sorograft/issues/27) tracks lowering it to a warning). Changing `Val` to a concrete type narrows it and does break callers that passed anything else.
+
 <a id="sg004"></a>
 
 ## SG004: Argument renamed
