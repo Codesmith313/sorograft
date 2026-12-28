@@ -184,3 +184,16 @@ fn unknown_rule_id_is_bad_input() {
     assert_eq!(code, 2);
     assert!(err.contains("not a sorograft rule id"), "{err}");
 }
+
+#[test]
+fn allow_one_subject_from_the_cli() {
+    let (code, out) = sorograft(&[
+        "check",
+        "fixtures/vault-v1.wasm",
+        "fixtures/vault-v2-breaking.wasm",
+        "--allow",
+        "SG001:balance",
+    ]);
+    assert_eq!(code, 1);
+    assert!(out.contains("(allowed) function removed"), "{out}");
+}

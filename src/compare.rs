@@ -979,6 +979,29 @@ mod tests {
     }
 
     #[test]
+    fn allow_can_target_one_subject() {
+        let mut old = Interface::default();
+        for name in ["legacy_mint", "burn"] {
+            old.functions.insert(
+                name.into(),
+                Function {
+                    inputs: vec![],
+                    output: None,
+                },
+            );
+        }
+        let mut f = compare(&old, &Interface::default());
+        allow(&mut f, &["SG001:legacy_mint".parse().unwrap()]);
+        let allowed: Vec<_> = f
+            .iter()
+            .filter(|f| f.allowed)
+            .map(|f| f.subject.as_str())
+            .collect();
+        assert_eq!(allowed, ["legacy_mint"]);
+        assert!("SG001:".parse::<Allow>().is_err());
+    }
+
+    #[test]
     fn breaking_findings_sort_first() {
         let mut old = with_struct(vec![p("fee", "u32")]);
         old.functions.insert(
