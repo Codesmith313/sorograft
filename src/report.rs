@@ -44,9 +44,31 @@ impl Verdict {
     }
 }
 
+/// One side of a comparison, for reports that name the builds.
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct Build<'a> {
+    /// The path as given on the command line (`-` for standard input).
+    pub path: &'a str,
+    /// The soroban-sdk version that built it, when recorded.
+    pub sdk_version: Option<&'a str>,
+}
+
+impl<'a> Build<'a> {
+    pub fn new(path: &'a str, iface: &'a Interface) -> Self {
+        Build {
+            path,
+            sdk_version: iface.sdk_version.as_deref(),
+        }
+    }
+}
+
 #[derive(Serialize)]
 struct JsonReport<'a> {
     format_version: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    old: Option<Build<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    new: Option<Build<'a>>,
     verdict: Verdict,
     breaking: usize,
     warnings: usize,
@@ -73,8 +95,20 @@ fn allowed(findings: &[Finding]) -> usize {
 }
 
 pub fn json(findings: &[Finding]) -> String {
+    json_report(findings, None)
+}
+
+/// [`json`] with `old` and `new` objects naming each build's path and
+/// soroban-sdk version. Additive: `format_version` stays 1.
+pub fn json_with_builds(findings: &[Finding], old: Build, new: Build) -> String {
+    json_report(findings, Some((old, new)))
+}
+
+fn json_report(findings: &[Finding], builds: Option<(Build, Build)>) -> String {
     serde_json::to_string_pretty(&JsonReport {
         format_version: 1,
+        old: builds.map(|b| b.0),
+        new: builds.map(|b| b.1),
         verdict: Verdict::of(findings),
         breaking: count(findings, Severity::Breaking),
         warnings: count(findings, Severity::Warning),
@@ -202,7 +236,30 @@ pub fn markdown(findings: &[Finding]) -> String {
         out.push_str("No interface, storage or event changes.\n");
         return out;
     }
-    out.push_str("| severity | rule | area | subject | what it means |\n|---|---|---|---|---|\n");
+    let (info, main): (Vec<&Finding>, Vec<&Finding>) = findings
+        .iter()
+        .partition(|f| f.severity == Severity::Info && !f.allowed);
+    if !main.is_empty() {
+        out.push_str(&markdown_table(&main));
+    }
+    if !info.is_empty() {
+        // Additions are safe; fold them away so the rows that need action
+        // stay at the top of a PR comment.
+        let s = if info.len() == 1 { "" } else { "s" };
+        out.push_str(&format!(
+            "{}<details><summary>{} addition{s} (info)</summary>\n\n{}\n</details>\n",
+            if main.is_empty() { "" } else { "\n" },
+            info.len(),
+            markdown_table(&info)
+        ));
+    }
+    out
+}
+
+fn markdown_table(findings: &[&Finding]) -> String {
+    let mut out = String::from(
+        "| severity | rule | area | subject | what it means |\n|---|---|---|---|---|\n",
+    );
     for f in findings {
         out.push_str(&format!(
             "| {} | [{}](https://github.com/sorograft-labs/sorograft/blob/main/docs/rules.md#{}) | {} | `{}` | {} |\n",
@@ -218,6 +275,124 @@ pub fn markdown(findings: &[Finding]) -> String {
             f.message.replace('|', "\\|"),
         ));
     }
+    out
+}
+
+const RULES_URL: &str = "https://github.com/sorograft-labs/sorograft/blob/main/docs/rules.md";
+
+/// SARIF 2.1.0, for GitHub code scanning and other SARIF viewers.
+/// Findings have no source line, so each points at `artifact`, the new
+/// build. Breaking findings are errors, warnings warnings, info notes;
+/// allowed findings carry an external suppression.
+pub fn sarif(findings: &[Finding], artifact: &str) -> String {
+    use serde_json::json;
+    let mut rule_ids: Vec<&str> = findings.iter().map(|f| f.rule).collect();
+    rule_ids.sort_unstable();
+    rule_ids.dedup();
+    let rules: Vec<_> = rule_ids
+        .iter()
+        .map(|id| {
+            json!({
+                "id": id,
+                "helpUri": format!("{RULES_URL}#{}", id.to_lowercase()),
+            })
+        })
+        .collect();
+    let results: Vec<_> = findings
+        .iter()
+        .map(|f| {
+            let mut r = json!({
+                "ruleId": f.rule,
+                "level": match f.severity {
+                    Severity::Breaking => "error",
+                    Severity::Warning => "warning",
+                    Severity::Info => "note",
+                },
+                "message": { "text": format!("{}: {}", f.subject, f.message) },
+                "locations": [{
+                    "physicalLocation": { "artifactLocation": { "uri": artifact } }
+                }],
+                "properties": { "area": f.area, "subject": f.subject },
+            });
+            if f.allowed {
+                r["suppressions"] = json!([{ "kind": "external" }]);
+            }
+            r
+        })
+        .collect();
+    serde_json::to_string_pretty(&json!({
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [{
+            "tool": { "driver": {
+                "name": "sorograft",
+                "version": env!("CARGO_PKG_VERSION"),
+                "informationUri": "https://github.com/sorograft-labs/sorograft",
+                "rules": rules,
+            }},
+            "results": results,
+        }],
+    }))
+    .expect("report serialises")
+}
+
+fn xml_escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+/// JUnit XML, which GitLab, Jenkins and most CI dashboards display. One
+/// test case per area (storage, interface, errors, events); breaking
+/// findings in an area are its failures, other findings go in its
+/// `system-out`. Allowed findings never fail.
+pub fn junit(findings: &[Finding]) -> String {
+    use crate::compare::Area;
+    let areas = [Area::Storage, Area::Interface, Area::Errors, Area::Events];
+    let failing = |f: &&Finding| f.severity == Severity::Breaking && !f.allowed;
+    let failures = areas
+        .iter()
+        .filter(|a| findings.iter().filter(failing).any(|f| f.area == **a))
+        .count();
+    let mut out = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"sorograft\" tests=\"{}\" failures=\"{failures}\">\n  <testsuite name=\"sorograft\" tests=\"{}\" failures=\"{failures}\">\n",
+        areas.len(),
+        areas.len()
+    );
+    for area in areas {
+        let in_area: Vec<&Finding> = findings.iter().filter(|f| f.area == area).collect();
+        out.push_str(&format!(
+            "    <testcase classname=\"sorograft\" name=\"{area} compatibility\">\n"
+        ));
+        for f in in_area.iter().filter(|f| failing(f)) {
+            out.push_str(&format!(
+                "      <failure type=\"{}\" message=\"{}: {}\"/>\n",
+                f.rule,
+                xml_escape(&f.subject),
+                xml_escape(&f.message)
+            ));
+        }
+        let other: Vec<String> = in_area
+            .iter()
+            .filter(|f| !failing(f))
+            .map(|f| {
+                let allowed = if f.allowed { " (allowed)" } else { "" };
+                format!(
+                    "{} {}{allowed} {}: {}",
+                    f.severity, f.rule, f.subject, f.message
+                )
+            })
+            .collect();
+        if !other.is_empty() {
+            out.push_str(&format!(
+                "      <system-out>{}</system-out>\n",
+                xml_escape(&other.join("\n"))
+            ));
+        }
+        out.push_str("    </testcase>\n");
+    }
+    out.push_str("  </testsuite>\n</testsuites>\n");
     out
 }
 
@@ -255,6 +430,32 @@ mod tests {
         assert!(text(&f, false).contains("(allowed) m"));
         assert!(markdown(&f).contains("breaking (allowed)"));
         assert!(json(&f).contains("\"allowed\": 1"));
+    }
+
+    #[test]
+    fn markdown_folds_additions() {
+        let f = [finding(Severity::Breaking), finding(Severity::Info)];
+        let md = markdown(&f);
+        let details = md
+            .find("<details><summary>1 addition (info)</summary>")
+            .expect(&md);
+        // The breaking row comes before the folded block, the info row inside it.
+        assert!(md.find("| breaking |").unwrap() < details, "{md}");
+        assert!(md[details..].contains("| info |"), "{md}");
+        // Without info findings there is no <details>.
+        assert!(!markdown(&f[..1]).contains("<details>"));
+    }
+
+    #[test]
+    fn junit_fails_only_breaking_areas() {
+        let mut f = vec![finding(Severity::Breaking), finding(Severity::Warning)];
+        f[0].message = "a <b> & \"c\"".into();
+        let x = junit(&f);
+        assert!(x.contains("failures=\"1\""), "{x}");
+        assert!(x.contains("&lt;b&gt; &amp; &quot;c&quot;"), "{x}");
+        assert!(x.contains("<system-out>warning"), "{x}");
+        f[0].allowed = true;
+        assert!(junit(&f).contains("failures=\"0\""));
     }
 
     #[test]

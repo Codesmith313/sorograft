@@ -26,3 +26,16 @@ jobs:
 The action builds sorograft from source (`cargo install`), so the runner needs a Rust toolchain; GitHub's Ubuntu runners have one. It writes the Markdown report to the job summary and fails the step on a breaking change.
 
 Pin the action to a commit SHA rather than `@main` once releases are tagged.
+
+## Code scanning
+
+To see findings in the Security tab, run the CLI with SARIF output and upload it:
+
+```yaml
+      - run: sorograft check releases/v1.wasm target/wasm32v1-none/release/my_contract.wasm -f sarif > sorograft.sarif || true
+      - uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: sorograft.sarif
+```
+
+Uploading needs `security-events: write`. Pin `upload-sarif` to a commit SHA in real workflows.

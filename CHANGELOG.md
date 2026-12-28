@@ -23,6 +23,10 @@ All notable changes to this project are documented here. The format follows [Kee
 - `sorograft explain <rule>` prints a rule's documentation (#8).
 - SG009: arguments of the same type reordered, reported as breaking instead of two renames (#37).
 - SG204: an error enum renamed with the same codes (info) (#34).
+- The JSON report names both builds: `old` and `new` with path and soroban-sdk version (#45).
+- `check -f sarif`: SARIF 2.1.0 output for GitHub code scanning (#41).
+- `check -f junit`: JUnit XML output for CI dashboards (#48).
+- The report order is documented and enforced by a test; the message breaks remaining ties (#51).
 
 ### Changed
 
@@ -32,3 +36,4 @@ All notable changes to this project are documented here. The format follows [Kee
 - SG303 explains an event data format change with unchanged fields on its own (#35).
 - SG005 is a warning when a function only becomes fallible (`T` to `Result<T, E>`) (#39).
 - SG007 shows the old and new constructor arguments (#40).
+- Markdown reports fold info findings into a collapsed `<details>` block (#44).
