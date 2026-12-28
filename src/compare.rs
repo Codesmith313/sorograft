@@ -1248,6 +1248,34 @@ mod tests {
     }
 
     #[test]
+    fn renamed_error_enum_is_info() {
+        let mk = |name: &str, cases: &[(&str, u32)]| {
+            let mut i = Interface::default();
+            i.errors.insert(
+                name.into(),
+                IntEnum {
+                    cases: cases.iter().map(|(c, v)| (c.to_string(), *v)).collect(),
+                },
+            );
+            i
+        };
+        let cases = [("InsufficientBalance", 1), ("Paused", 2)];
+        let f = compare(&mk("VaultError", &cases), &mk("Error", &cases));
+        assert_eq!(
+            rules(&mk("VaultError", &cases), &mk("Error", &cases)),
+            ["SG204"]
+        );
+        assert!(
+            f[0].message.contains("from `VaultError` to `Error`"),
+            "{}",
+            f[0].message
+        );
+        // A renamed enum with a renumbered case is not just a rename.
+        let moved = [("InsufficientBalance", 1), ("Paused", 3)];
+        assert!(!rules(&mk("VaultError", &cases), &mk("Error", &moved)).contains(&"SG204"));
+    }
+
+    #[test]
     fn breaking_findings_sort_first() {
         let mut old = with_struct(vec![p("fee", "u32")]);
         old.functions.insert(
