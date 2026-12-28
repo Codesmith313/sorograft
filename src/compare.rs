@@ -713,7 +713,23 @@ fn event(name: &str, before: &Event, after: &Event, out: &mut Vec<Finding>) {
             ),
         );
     }
-    if before.data != after.data || before.data_format != after.data_format {
+    if before.data == after.data && before.data_format != after.data_format {
+        // Same fields, different encoding: worth its own explanation.
+        push(
+            out,
+            "SG303",
+            Severity::Breaking,
+            Area::Events,
+            name,
+            format!(
+                "data format changed from {} to {} with the same fields ({}): the event body is encoded differently, so consumers decoding it as {} will fail",
+                before.data_format,
+                after.data_format,
+                sig(&after.data),
+                before.data_format
+            ),
+        );
+    } else if before.data != after.data || before.data_format != after.data_format {
         push(
             out,
             "SG303",
