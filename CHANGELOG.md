@@ -15,6 +15,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Example contracts (`examples/vault-*`) and their builds as test fixtures.
 - A hint with the `stellar contract fetch` command when a path is really a contract ID (#59).
 - `sorograft completions <bash|zsh|fish|powershell|elvish>` (#7).
+- Coloured severities in terminal output; `NO_COLOR` turns it off (#9).
 
 ### Changed
 

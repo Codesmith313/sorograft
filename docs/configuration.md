@@ -34,7 +34,7 @@ Prints a completion script for `bash`, `zsh`, `fish`, `powershell` or `elvish`. 
 
 ## Output formats
 
-- **text**: a table for the terminal, followed by the verdict. Info findings are hidden unless you pass `--all`.
+- **text**: a table for the terminal, followed by the verdict. Info findings are hidden unless you pass `--all`. In a terminal, severities are coloured. Set `NO_COLOR=1` to turn colour off; piped output is never coloured.
 - **markdown**: a heading with the verdict and a table linking each rule to [rules.md](rules.md). Made for `$GITHUB_STEP_SUMMARY` and PR comments.
 - **json**: for scripts. The shape is stable within `format_version`:
 

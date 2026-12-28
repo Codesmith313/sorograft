@@ -183,6 +183,15 @@ mod tests {
     }
 
     #[test]
+    fn colour_is_opt_in() {
+        let f = [finding(Severity::Breaking)];
+        assert!(!text(&f, false).contains('\x1b'));
+        let coloured = text_styled(&f, false, true);
+        assert!(coloured.contains("\x1b[1;31mbreaking"), "{coloured:?}");
+        assert!(coloured.contains(RESET));
+    }
+
+    #[test]
     fn counts_are_pluralised() {
         assert!(summary(&[finding(Severity::Warning)]).contains("1 warning,"));
         assert!(summary(&[]).contains("0 warnings,"));
