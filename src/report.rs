@@ -4,6 +4,7 @@
 use serde::Serialize;
 
 use crate::compare::{Finding, Severity};
+use crate::model::Interface;
 
 /// The overall answer to "can I ship this upgrade?".
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -64,6 +65,31 @@ pub fn json(findings: &[Finding]) -> String {
 }
 
 pub fn text(findings: &[Finding], show_info: bool) -> String {
+    text_styled(findings, show_info, false)
+}
+
+/// ANSI style for a severity: bold red, yellow, dim.
+fn style(s: Severity) -> &'static str {
+    match s {
+        Severity::Breaking => "\x1b[1;31m",
+        Severity::Warning => "\x1b[33m",
+        Severity::Info => "\x1b[2m",
+    }
+}
+
+const RESET: &str = "\x1b[0m";
+
+/// Like [`text`], with the severity column and verdict coloured when
+/// `color` is true. The CLI turns colour on only for a terminal and when
+/// `NO_COLOR` is unset (<https://no-color.org>).
+pub fn text_styled(findings: &[Finding], show_info: bool, color: bool) -> String {
+    let paint = |s: Severity, text: String| {
+        if color {
+            format!("{}{text}{RESET}", style(s))
+        } else {
+            text
+        }
+    };
     let mut out = String::new();
     let shown: Vec<&Finding> = findings
         .iter()
@@ -72,8 +98,8 @@ pub fn text(findings: &[Finding], show_info: bool) -> String {
     let w_sub = shown.iter().map(|f| f.subject.len()).max().unwrap_or(0);
     for f in &shown {
         out.push_str(&format!(
-            "{:<8}  {}  {:<9}  {:<w_sub$}  {}\n",
-            f.severity.to_string(),
+            "{}  {}  {:<9}  {:<w_sub$}  {}\n",
+            paint(f.severity, format!("{:<8}", f.severity.to_string())),
             f.rule,
             f.area.to_string(),
             f.subject,
@@ -84,7 +110,15 @@ pub fn text(findings: &[Finding], show_info: bool) -> String {
     if !shown.is_empty() {
         out.push('\n');
     }
-    out.push_str(&summary(findings));
+    let worst = findings
+        .iter()
+        .map(|f| f.severity)
+        .max()
+        .unwrap_or(Severity::Info);
+    out.push_str(&match Verdict::of(findings) {
+        Verdict::Compatible => summary(findings),
+        _ => paint(worst, summary(findings)),
+    });
     if hidden > 0 {
         let s = if hidden == 1 { "" } else { "s" };
         out.push_str(&format!(
@@ -105,6 +139,26 @@ fn summary(findings: &[Finding]) -> String {
         if warnings == 1 { "warning" } else { "warnings" },
         count(findings, Severity::Info),
     )
+}
+
+/// Which soroban-sdk built each side, e.g.
+/// `deployed build: soroban-sdk 22.0.7, new build: soroban-sdk 30.1.0`.
+/// The commit hash after `#` is left out.
+pub fn sdk_line(old: &Interface, new: &Interface) -> String {
+    let v = |i: &Interface| match i.sdk_version.as_deref() {
+        Some(v) => format!("soroban-sdk {}", v.split('#').next().unwrap_or(v)),
+        None => "soroban-sdk version not recorded".to_string(),
+    };
+    format!("deployed build: {}, new build: {}", v(old), v(new))
+}
+
+/// [`markdown`] with the [`sdk_line`] under the heading.
+pub fn markdown_with_builds(findings: &[Finding], old: &Interface, new: &Interface) -> String {
+    let md = markdown(findings);
+    match md.split_once("\n\n") {
+        Some((heading, rest)) => format!("{heading}\n\n{}\n\n{rest}", sdk_line(old, new)),
+        None => md,
+    }
 }
 
 pub fn markdown(findings: &[Finding]) -> String {
@@ -147,6 +201,15 @@ mod tests {
             subject: "f".into(),
             message: "m".into(),
         }
+    }
+
+    #[test]
+    fn colour_is_opt_in() {
+        let f = [finding(Severity::Breaking)];
+        assert!(!text(&f, false).contains('\x1b'));
+        let coloured = text_styled(&f, false, true);
+        assert!(coloured.contains("\x1b[1;31mbreaking"), "{coloured:?}");
+        assert!(coloured.contains(RESET));
     }
 
     #[test]

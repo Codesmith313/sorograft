@@ -11,7 +11,7 @@ use crate::model::{Event, Function, IntEnum, Interface, Param, Struct, Union};
 
 #[derive(Debug, thiserror::Error)]
 pub enum SpecError {
-    #[error("reading {path}: {source}")]
+    #[error("reading {path}: {source}{}", contract_id_hint(path))]
     Read {
         path: String,
         source: std::io::Error,
@@ -22,15 +22,62 @@ pub enum SpecError {
     NoSpec { path: String, reason: String },
 }
 
+/// Whether `s` looks like a contract strkey: `C` and 55 more base32
+/// characters (A-Z, 2-7).
+pub fn looks_like_contract_id(s: &str) -> bool {
+    s.len() == 56
+        && s.starts_with('C')
+        && s.bytes()
+            .all(|b| b.is_ascii_uppercase() || (b'2'..=b'7').contains(&b))
+}
+
+/// When a "path" is really a contract ID, say how to get its wasm.
+fn contract_id_hint(path: &str) -> String {
+    if looks_like_contract_id(path) {
+        format!(
+            "\n  hint: that looks like a contract ID, not a file. Fetch its wasm first:\n  stellar contract fetch --id {path} --network <network> -o deployed.wasm"
+        )
+    } else {
+        String::new()
+    }
+}
+
 /// Reads the `contractspecv0` custom section of the wasm at `path`.
+///
+/// The path `-` reads the wasm from standard input, so a build can be piped
+/// in (`stellar contract fetch --id C... | sorograft check - new.wasm`).
 pub fn load(path: &Path) -> Result<Interface, SpecError> {
-    let wasm = std::fs::read(path).map_err(|source| SpecError::Read {
-        path: path.display().to_string(),
-        source,
-    })?;
+    let wasm = read_input(path)?;
     from_wasm(&wasm).map_err(|reason| SpecError::NoSpec {
-        path: path.display().to_string(),
+        path: display(path),
         reason,
+    })
+}
+
+/// Whether `path` means standard input.
+pub fn is_stdin(path: &Path) -> bool {
+    path.as_os_str() == "-"
+}
+
+fn display(path: &Path) -> String {
+    if is_stdin(path) {
+        "standard input".into()
+    } else {
+        path.display().to_string()
+    }
+}
+
+/// Reads the bytes of a build: a file, or standard input for `-`.
+pub fn read_input(path: &Path) -> Result<Vec<u8>, SpecError> {
+    let result = if is_stdin(path) {
+        let mut buf = Vec::new();
+        std::io::Read::read_to_end(&mut std::io::stdin(), &mut buf).map(|_| buf)
+    } else {
+        std::fs::read(path)
+    };
+    result.map_err(|source| SpecError::Read {
+        path: display(path),
+        source,
     })
 }
 
@@ -214,5 +261,25 @@ pub fn render(t: &ScSpecTypeDef) -> String {
         ),
         ScSpecTypeDef::BytesN(b) => format!("BytesN<{}>", b.n),
         ScSpecTypeDef::Udt(u) => u.name.to_utf8_string_lossy(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognises_contract_ids() {
+        assert!(looks_like_contract_id(
+            "CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF"
+        ));
+        // Account IDs, short strings and lower case are not contract IDs.
+        assert!(!looks_like_contract_id(
+            "GCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF"
+        ));
+        assert!(!looks_like_contract_id("CABC"));
+        assert!(!looks_like_contract_id(
+            "cceBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF"
+        ));
     }
 }

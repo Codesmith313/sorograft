@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
 use sorograft::compare::{compare, Severity};
 use sorograft::report::{self, Verdict};
 use sorograft::spec;
@@ -18,9 +18,9 @@ struct Cli {
 enum Command {
     /// Compare the deployed build with the new one and report what breaks
     Check {
-        /// The wasm that is deployed today
+        /// The wasm that is deployed today (`-` reads standard input)
         old: PathBuf,
-        /// The wasm you are about to upgrade to
+        /// The wasm you are about to upgrade to (`-` reads standard input)
         new: PathBuf,
         /// Output format
         #[arg(short, long, value_enum, default_value_t = Format::Text)]
@@ -40,6 +40,21 @@ enum Command {
         #[arg(short, long, value_enum, default_value_t = Format::Text)]
         format: Format,
     },
+    /// Print a shell completion script, e.g.
+    /// `sorograft completions zsh > ~/.zfunc/_sorograft`
+    Completions {
+        #[arg(value_enum)]
+        shell: Shell,
+    },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Shell {
+    Bash,
+    Zsh,
+    Fish,
+    Powershell,
+    Elvish,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -70,6 +85,10 @@ fn run(cli: Cli) -> Result<ExitCode, spec::SpecError> {
             deny_warnings,
             all,
         } => {
+            if spec::is_stdin(&old) && spec::is_stdin(&new) {
+                eprintln!("error: only one of old and new can be read from standard input (-)");
+                return Ok(ExitCode::from(2));
+            }
             let (old_iface, new_iface) = match (spec::load(&old), spec::load(&new)) {
                 (Ok(o), Ok(n)) => (o, n),
                 (Err(e), Ok(_)) | (Ok(_), Err(e)) => return Err(e),
@@ -79,7 +98,8 @@ fn run(cli: Cli) -> Result<ExitCode, spec::SpecError> {
                 }
             };
             // Comparing a build with itself is almost always a CI mistake.
-            if std::fs::read(&old).ok() == std::fs::read(&new).ok() {
+            let either_stdin = spec::is_stdin(&old) || spec::is_stdin(&new);
+            if !either_stdin && std::fs::read(&old).ok() == std::fs::read(&new).ok() {
                 eprintln!(
                     "warning: old and new are identical: {} and {}",
                     old.display(),
@@ -88,8 +108,15 @@ fn run(cli: Cli) -> Result<ExitCode, spec::SpecError> {
             }
             let findings = compare(&old_iface, &new_iface);
             match format {
-                Format::Text => print!("{}", report::text(&findings, all)),
-                Format::Markdown => print!("{}", report::markdown(&findings)),
+                Format::Text => print!(
+                    "{}\n{}",
+                    report::sdk_line(&old_iface, &new_iface),
+                    report::text_styled(&findings, all, use_color())
+                ),
+                Format::Markdown => print!(
+                    "{}",
+                    report::markdown_with_builds(&findings, &old_iface, &new_iface)
+                ),
                 Format::Json => println!("{}", report::json(&findings)),
             }
             let fail = match Verdict::of(&findings) {
@@ -104,6 +131,19 @@ fn run(cli: Cli) -> Result<ExitCode, spec::SpecError> {
                 ExitCode::SUCCESS
             })
         }
+        Command::Completions { shell } => {
+            use clap_complete::{generate, shells};
+            let mut cmd = Cli::command();
+            let out = &mut std::io::stdout();
+            match shell {
+                Shell::Bash => generate(shells::Bash, &mut cmd, "sorograft", out),
+                Shell::Zsh => generate(shells::Zsh, &mut cmd, "sorograft", out),
+                Shell::Fish => generate(shells::Fish, &mut cmd, "sorograft", out),
+                Shell::Powershell => generate(shells::PowerShell, &mut cmd, "sorograft", out),
+                Shell::Elvish => generate(shells::Elvish, &mut cmd, "sorograft", out),
+            }
+            Ok(ExitCode::SUCCESS)
+        }
         Command::Inspect { wasm, format } => {
             let iface = spec::load(&wasm)?;
             match format {
@@ -116,6 +156,13 @@ fn run(cli: Cli) -> Result<ExitCode, spec::SpecError> {
             Ok(ExitCode::SUCCESS)
         }
     }
+}
+
+/// Colour only for a terminal, and never when `NO_COLOR` is set to
+/// anything non-empty (<https://no-color.org>).
+fn use_color() -> bool {
+    use std::io::IsTerminal;
+    std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none_or(|v| v.is_empty())
 }
 
 fn inspect_text(i: &sorograft::model::Interface) -> String {

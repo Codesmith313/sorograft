@@ -31,6 +31,7 @@ Try it on the example contracts in this repository: no network needed.
 
 ```console
 $ sorograft check fixtures/vault-v1.wasm fixtures/vault-v2-breaking.wasm
+deployed build: soroban-sdk 30.1.0, new build: soroban-sdk 30.1.0
 breaking  SG102  storage    Config.cap                       field added (`i128`): values stored before the upgrade lack it and no longer decode; migrate them, or put new data in a new key
 breaking  SG122  storage    Status::Paused                   value changed from 1 to 2: stored 1s now mean something else, or nothing
 breaking  SG001  interface  balance                          function removed: every existing caller of it will fail
@@ -47,6 +48,7 @@ The safe upgrade adds a function and an error code and reorders struct fields. R
 
 ```console
 $ sorograft check fixtures/vault-v1.wasm fixtures/vault-v2-safe.wasm --all
+deployed build: soroban-sdk 30.1.0, new build: soroban-sdk 30.1.0
 info      SG006  interface  total_fee_bps           function added
 info      SG203  errors     VaultError::ZeroAmount  error code 3 added
 

@@ -4,6 +4,12 @@ sorograft has no configuration file yet; everything is a flag.
 
 ## `sorograft check <old> <new>`
 
+Either path can be `-` to read that build from standard input:
+
+```sh
+stellar contract fetch --id CABC... --network testnet | sorograft check - target/wasm32v1-none/release/my_contract.wasm
+```
+
 | Flag | Default | Meaning |
 |---|---|---|
 | `-f, --format <text\|markdown\|json>` | `text` | Output format |
@@ -13,6 +19,10 @@ sorograft has no configuration file yet; everything is a flag.
 ## `sorograft inspect <wasm>`
 
 Prints what sorograft reads from one wasm: the soroban-sdk version, functions, types, error enums and events. Use `-f json` for the same as JSON.
+
+## `sorograft completions <shell>`
+
+Prints a completion script for `bash`, `zsh`, `fish`, `powershell` or `elvish`. See [install](install.md#shell-completions).
 
 ## Exit codes
 
@@ -24,8 +34,8 @@ Prints what sorograft reads from one wasm: the soroban-sdk version, functions, t
 
 ## Output formats
 
-- **text**: a table for the terminal, followed by the verdict. Info findings are hidden unless you pass `--all`.
-- **markdown**: a heading with the verdict and a table linking each rule to [rules.md](rules.md). Made for `$GITHUB_STEP_SUMMARY` and PR comments.
+- **text**: a line saying which soroban-sdk built each side, then a table for the terminal, followed by the verdict. Info findings are hidden unless you pass `--all`. In a terminal, severities are coloured. Set `NO_COLOR=1` to turn colour off; piped output is never coloured.
+- **markdown**: a heading with the verdict, the soroban-sdk line, and a table linking each rule to [rules.md](rules.md). Made for `$GITHUB_STEP_SUMMARY` and PR comments.
 - **json**: for scripts. The shape is stable within `format_version`:
 
 ```json
