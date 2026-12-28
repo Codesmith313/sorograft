@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
-use sorograft::compare::{compare, Severity};
+use sorograft::compare::{allow, compare, Allow, Severity};
 use sorograft::report::{self, Verdict};
 use sorograft::spec;
 
@@ -31,6 +31,10 @@ enum Command {
         /// Show info findings (additions) in the text output too
         #[arg(long)]
         all: bool,
+        /// Expected findings: rule ids that are reported but don't fail the
+        /// check, e.g. `--allow SG004,SG301` (repeatable)
+        #[arg(long, value_delimiter = ',', value_name = "RULES")]
+        allow: Vec<Allow>,
     },
     /// Print the interface sorograft reads from a wasm: functions, types,
     /// errors and events
@@ -84,6 +88,7 @@ fn run(cli: Cli) -> Result<ExitCode, spec::SpecError> {
             format,
             deny_warnings,
             all,
+            allow: allows,
         } => {
             if spec::is_stdin(&old) && spec::is_stdin(&new) {
                 eprintln!("error: only one of old and new can be read from standard input (-)");
@@ -106,7 +111,8 @@ fn run(cli: Cli) -> Result<ExitCode, spec::SpecError> {
                     new.display()
                 );
             }
-            let findings = compare(&old_iface, &new_iface);
+            let mut findings = compare(&old_iface, &new_iface);
+            allow(&mut findings, &allows);
             match format {
                 Format::Text => print!(
                     "{}\n{}",
@@ -124,7 +130,12 @@ fn run(cli: Cli) -> Result<ExitCode, spec::SpecError> {
                 Verdict::NeedsAttention => deny_warnings,
                 Verdict::Compatible => false,
             };
-            debug_assert!(!fail || findings.iter().any(|f| f.severity >= Severity::Warning));
+            debug_assert!(
+                !fail
+                    || findings
+                        .iter()
+                        .any(|f| !f.allowed && f.severity >= Severity::Warning)
+            );
             Ok(if fail {
                 ExitCode::from(1)
             } else {

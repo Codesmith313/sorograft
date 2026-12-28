@@ -15,6 +15,7 @@ stellar contract fetch --id CABC... --network testnet | sorograft check - target
 | `-f, --format <text\|markdown\|json>` | `text` | Output format |
 | `--deny-warnings` | off | Exit 1 on warnings too |
 | `--all` | off | Show info findings (additions) in text output |
+| `--allow <RULES>` | none | Expected findings, e.g. `--allow SG004,SG301`. They're still listed, marked *(allowed)*, but don't count toward the verdict or exit code. Repeatable; unknown ids exit 2. |
 
 ## `sorograft inspect <wasm>`
 
@@ -45,10 +46,11 @@ Prints a completion script for `bash`, `zsh`, `fish`, `powershell` or `elvish`. 
   "breaking": 7,
   "warnings": 1,
   "info": 0,
+  "allowed": 0,
   "findings": [
     { "rule": "SG102", "severity": "breaking", "area": "storage", "subject": "Config.cap", "message": "..." }
   ]
 }
 ```
 
-`verdict` is one of `compatible`, `needs-attention` or `breaking`.
+`verdict` is one of `compatible`, `needs-attention` or `breaking`. `allowed` (and `"allowed": true` on a finding) appears only when `--allow` matched something; allowed findings are not in the other counts.

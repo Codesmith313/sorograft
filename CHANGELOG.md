@@ -18,6 +18,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Coloured severities in terminal output; `NO_COLOR` turns it off (#9).
 - Text and Markdown reports say which soroban-sdk built each side (#19).
 - `sorograft::inspect::text`: the `inspect` listing as a library function (#24).
+- `--allow SG004,SG301`: expected findings are listed as *(allowed)* but don't fail the check (#3).
 
 ### Changed
 

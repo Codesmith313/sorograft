@@ -153,3 +153,34 @@ fn inspect_cli_matches_the_library() {
     assert_eq!(out, sorograft::inspect::text(&iface));
     assert!(out.starts_with("built with soroban-sdk 30.1.0"), "{out}");
 }
+
+#[test]
+fn allowed_rules_do_not_fail_the_check() {
+    let pair = [
+        "check",
+        "fixtures/vault-v1.wasm",
+        "fixtures/vault-v2-breaking.wasm",
+    ];
+    // Allowing only the warning leaves the breaking findings failing.
+    let (code, out) = sorograft(&[&pair[..], &["--allow", "SG004"]].concat());
+    assert_eq!(code, 1);
+    assert!(out.contains("(allowed)"), "{out}");
+    // Allowing every rule that fires makes it pass.
+    let all = "SG102,SG122,SG001,SG003,SG202,SG303,SG004";
+    let (code, out) = sorograft(&[&pair[..], &["--allow", all]].concat());
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("8 allowed"), "{out}");
+}
+
+#[test]
+fn unknown_rule_id_is_bad_input() {
+    let (code, _, err) = run(&[
+        "check",
+        "fixtures/vault-v1.wasm",
+        "fixtures/vault-v2-safe.wasm",
+        "--allow",
+        "SG999",
+    ]);
+    assert_eq!(code, 2);
+    assert!(err.contains("not a sorograft rule id"), "{err}");
+}
