@@ -145,3 +145,11 @@ fn reports_name_both_sdk_versions() {
         "{md}"
     );
 }
+
+#[test]
+fn inspect_cli_matches_the_library() {
+    let (_, out) = sorograft(&["inspect", "fixtures/vault-v1.wasm"]);
+    let iface = sorograft::spec::load("fixtures/vault-v1.wasm".as_ref()).unwrap();
+    assert_eq!(out, sorograft::inspect::text(&iface));
+    assert!(out.starts_with("built with soroban-sdk 30.1.0"), "{out}");
+}
