@@ -46,6 +46,8 @@ Prints a completion script for `bash`, `zsh`, `fish`, `powershell` or `elvish`. 
 ```json
 {
   "format_version": 1,
+  "old": { "path": "deployed.wasm", "sdk_version": "22.0.7#211569aa…" },
+  "new": { "path": "target/wasm32v1-none/release/vault.wasm", "sdk_version": "30.1.0#1a4c2e0f…" },
   "verdict": "breaking",
   "breaking": 7,
   "warnings": 1,
@@ -57,4 +59,4 @@ Prints a completion script for `bash`, `zsh`, `fish`, `powershell` or `elvish`. 
 }
 ```
 
-`verdict` is one of `compatible`, `needs-attention` or `breaking`. `allowed` (and `"allowed": true` on a finding) appears only when `--allow` matched something; allowed findings are not in the other counts.
+`old` and `new` name each build's path as given (`-` for standard input) and its soroban-sdk version (`null` when the wasm doesn't record it). `verdict` is one of `compatible`, `needs-attention` or `breaking`. `allowed` (and `"allowed": true` on a finding) appears only when `--allow` matched something; allowed findings are not in the other counts.
