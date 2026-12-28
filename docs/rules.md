@@ -12,6 +12,7 @@ Every finding has a stable id. `sorograft explain <id>` prints any section below
 | [SG006](#sg006) | info | interface | Function added |
 | [SG007](#sg007) | warning | interface | Constructor added or changed |
 | [SG008](#sg008) | breaking | interface | `upgrade` removed |
+| [SG009](#sg009) | breaking | interface | Arguments of the same type reordered |
 | [SG101](#sg101) | breaking | storage | Type removed |
 | [SG102](#sg102) | breaking (info for an `Option` field on soroban-sdk 29+) | storage | Field added (or tuple-struct length changed) |
 | [SG103](#sg103) | breaking before soroban-sdk 29, info from 29 | storage | Field removed |
@@ -98,6 +99,14 @@ Every finding has a stable id. `sorograft explain <id>` prints any section below
 **breaking**, interface. The conventional upgrade entry point is gone: once this build is live, nothing can call `update_current_contract_wasm` again and the contract is frozen.
 
 **What to do:** Keep an upgrade function, unless freezing the contract is deliberate.
+
+<a id="sg009"></a>
+
+## SG009: Arguments of the same type reordered
+
+**breaking**, interface. `transfer(from: Address, to: Address)` becoming `transfer(to: Address, from: Address)` keeps every type in place, so nothing fails to decode. But calls are positional: every existing caller now passes its `from` value as `to`. That silently does the wrong thing rather than failing, which makes it worse than SG003.
+
+**What to do:** keep the old order, or add a new function and deprecate the old one.
 
 <a id="sg101"></a>
 

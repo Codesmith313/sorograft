@@ -78,9 +78,10 @@ pub struct Finding {
 
 /// Every rule id sorograft can report. docs/rules.md documents each one.
 pub const RULE_IDS: &[&str] = &[
-    "SG001", "SG002", "SG003", "SG004", "SG005", "SG006", "SG007", "SG008", "SG101", "SG102",
-    "SG103", "SG104", "SG105", "SG106", "SG107", "SG111", "SG112", "SG113", "SG121", "SG122",
-    "SG123", "SG124", "SG131", "SG201", "SG202", "SG203", "SG301", "SG302", "SG303", "SG304",
+    "SG001", "SG002", "SG003", "SG004", "SG005", "SG006", "SG007", "SG008", "SG009", "SG101",
+    "SG102", "SG103", "SG104", "SG105", "SG106", "SG107", "SG111", "SG112", "SG113", "SG121",
+    "SG122", "SG123", "SG124", "SG131", "SG201", "SG202", "SG203", "SG301", "SG302", "SG303",
+    "SG304",
 ];
 
 /// docs/rules.md, embedded so the CLI can explain rules offline.
@@ -267,6 +268,29 @@ fn function(name: &str, before: &Function, after: &Function, out: &mut Vec<Findi
                         i + 1,
                         b.ty,
                         a.ty
+                    ),
+                );
+            } else if let Some(j) = before
+                .inputs
+                .iter()
+                .position(|o| o.name == a.name && o.ty == a.ty)
+                .filter(|j| *j != i)
+            {
+                // Same type, but the name that was at position j is now at
+                // position i: the arguments were reordered.
+                push(
+                    out,
+                    "SG009",
+                    Severity::Breaking,
+                    Area::Interface,
+                    format!("{name}({})", a.name),
+                    format!(
+                        "argument `{}` moved from position {} to {}: calls are positional, so existing callers now pass their `{}` value as `{}`",
+                        a.name,
+                        j + 1,
+                        i + 1,
+                        b.name,
+                        a.name
                     ),
                 );
             } else if b.name != a.name {
