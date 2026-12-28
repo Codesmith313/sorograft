@@ -447,6 +447,18 @@ mod tests {
     }
 
     #[test]
+    fn junit_fails_only_breaking_areas() {
+        let mut f = vec![finding(Severity::Breaking), finding(Severity::Warning)];
+        f[0].message = "a <b> & \"c\"".into();
+        let x = junit(&f);
+        assert!(x.contains("failures=\"1\""), "{x}");
+        assert!(x.contains("&lt;b&gt; &amp; &quot;c&quot;"), "{x}");
+        assert!(x.contains("<system-out>warning"), "{x}");
+        f[0].allowed = true;
+        assert!(junit(&f).contains("failures=\"0\""));
+    }
+
+    #[test]
     fn counts_are_pluralised() {
         assert!(summary(&[finding(Severity::Warning)]).contains("1 warning,"));
         assert!(summary(&[]).contains("0 warnings,"));

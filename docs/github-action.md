@@ -33,7 +33,7 @@ To see findings in the Security tab, run the CLI with SARIF output and upload it
 
 ```yaml
       - run: sorograft check releases/v1.wasm target/wasm32v1-none/release/my_contract.wasm -f sarif > sorograft.sarif || true
-      - uses: github/codeql-action/upload-sarif@v3
+      - uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: sorograft.sarif
 ```
