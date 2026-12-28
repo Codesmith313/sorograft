@@ -278,6 +278,64 @@ fn markdown_table(findings: &[&Finding]) -> String {
     out
 }
 
+const RULES_URL: &str = "https://github.com/sorograft-labs/sorograft/blob/main/docs/rules.md";
+
+/// SARIF 2.1.0, for GitHub code scanning and other SARIF viewers.
+/// Findings have no source line, so each points at `artifact`, the new
+/// build. Breaking findings are errors, warnings warnings, info notes;
+/// allowed findings carry an external suppression.
+pub fn sarif(findings: &[Finding], artifact: &str) -> String {
+    use serde_json::json;
+    let mut rule_ids: Vec<&str> = findings.iter().map(|f| f.rule).collect();
+    rule_ids.sort_unstable();
+    rule_ids.dedup();
+    let rules: Vec<_> = rule_ids
+        .iter()
+        .map(|id| {
+            json!({
+                "id": id,
+                "helpUri": format!("{RULES_URL}#{}", id.to_lowercase()),
+            })
+        })
+        .collect();
+    let results: Vec<_> = findings
+        .iter()
+        .map(|f| {
+            let mut r = json!({
+                "ruleId": f.rule,
+                "level": match f.severity {
+                    Severity::Breaking => "error",
+                    Severity::Warning => "warning",
+                    Severity::Info => "note",
+                },
+                "message": { "text": format!("{}: {}", f.subject, f.message) },
+                "locations": [{
+                    "physicalLocation": { "artifactLocation": { "uri": artifact } }
+                }],
+                "properties": { "area": f.area, "subject": f.subject },
+            });
+            if f.allowed {
+                r["suppressions"] = json!([{ "kind": "external" }]);
+            }
+            r
+        })
+        .collect();
+    serde_json::to_string_pretty(&json!({
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [{
+            "tool": { "driver": {
+                "name": "sorograft",
+                "version": env!("CARGO_PKG_VERSION"),
+                "informationUri": "https://github.com/sorograft-labs/sorograft",
+                "rules": rules,
+            }},
+            "results": results,
+        }],
+    }))
+    .expect("report serialises")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
