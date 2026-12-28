@@ -61,4 +61,6 @@ Prints a completion script for `bash`, `zsh`, `fish`, `powershell` or `elvish`. 
 }
 ```
 
-`old` and `new` name each build's path as given (`-` for standard input) and its soroban-sdk version (`null` when the wasm doesn't record it). `verdict` is one of `compatible`, `needs-attention` or `breaking`. `allowed` (and `"allowed": true` on a finding) appears only when `--allow` matched something; allowed findings are not in the other counts.
+`old` and `new` name each build's path as given (`-` for standard input) and its soroban-sdk version (`null` when the wasm doesn't record it). Findings are always in the same order: severity (breaking, then warning, then info), then area (storage, interface, errors, events), then subject, rule id and message. Two runs over the same builds give byte-identical reports, so you can diff them.
+
+`verdict` is one of `compatible`, `needs-attention` or `breaking`. `allowed` (and `"allowed": true` on a finding) appears only when `--allow` matched something; allowed findings are not in the other counts.

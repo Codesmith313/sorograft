@@ -1286,6 +1286,56 @@ mod tests {
     }
 
     #[test]
+    fn sort_order_ignores_input_order() {
+        let old = {
+            let mut i = with_struct(vec![p("fee", "u32"), p("owner", "Address")]);
+            for name in ["a", "b", "c"] {
+                i.functions.insert(
+                    name.into(),
+                    Function {
+                        inputs: vec![p("x", "u32")],
+                        output: None,
+                    },
+                );
+            }
+            i
+        };
+        let new = {
+            let mut i = with_struct(vec![p("fee", "u64")]);
+            i.functions.insert(
+                "b".into(),
+                Function {
+                    inputs: vec![p("y", "u32")],
+                    output: None,
+                },
+            );
+            i.functions.insert(
+                "d".into(),
+                Function {
+                    inputs: vec![],
+                    output: None,
+                },
+            );
+            i
+        };
+        let expected = compare(&old, &new);
+        assert!(expected.len() >= 5);
+        // Every rotation and its reverse sorts back to the same order.
+        for k in 0..expected.len() {
+            for reverse in [false, true] {
+                let mut shuffled = expected.clone();
+                shuffled.rotate_left(k);
+                if reverse {
+                    shuffled.reverse();
+                }
+                sort(&mut shuffled);
+                assert_eq!(shuffled, expected);
+            }
+        }
+        assert!(expected.windows(2).all(|w| w[0].severity >= w[1].severity));
+    }
+
+    #[test]
     fn breaking_findings_sort_first() {
         let mut old = with_struct(vec![p("fee", "u32")]);
         old.functions.insert(

@@ -26,6 +26,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - The JSON report names both builds: `old` and `new` with path and soroban-sdk version (#45).
 - `check -f sarif`: SARIF 2.1.0 output for GitHub code scanning (#41).
 - `check -f junit`: JUnit XML output for CI dashboards (#48).
+- The report order is documented and enforced by a test; the message breaks remaining ties (#51).
 
 ### Changed
 
