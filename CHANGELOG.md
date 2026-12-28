@@ -33,3 +33,4 @@ All notable changes to this project are documented here. The format follows [Kee
 - SG303 explains an event data format change with unchanged fields on its own (#35).
 - SG005 is a warning when a function only becomes fallible (`T` to `Result<T, E>`) (#39).
 - SG007 shows the old and new constructor arguments (#40).
+- Markdown reports fold info findings into a collapsed `<details>` block (#44).

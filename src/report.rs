@@ -315,6 +315,20 @@ mod tests {
     }
 
     #[test]
+    fn markdown_folds_additions() {
+        let f = [finding(Severity::Breaking), finding(Severity::Info)];
+        let md = markdown(&f);
+        let details = md
+            .find("<details><summary>1 addition (info)</summary>")
+            .expect(&md);
+        // The breaking row comes before the folded block, the info row inside it.
+        assert!(md.find("| breaking |").unwrap() < details, "{md}");
+        assert!(md[details..].contains("| info |"), "{md}");
+        // Without info findings there is no <details>.
+        assert!(!markdown(&f[..1]).contains("<details>"));
+    }
+
+    #[test]
     fn counts_are_pluralised() {
         assert!(summary(&[finding(Severity::Warning)]).contains("1 warning,"));
         assert!(summary(&[]).contains("0 warnings,"));
