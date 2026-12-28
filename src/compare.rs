@@ -141,21 +141,31 @@ pub fn allow(findings: &mut [Finding], allows: &[Allow]) {
 }
 
 /// Compares the interface of the deployed build (`old`) with the new one.
-/// Findings come out sorted: breaking first, then by area and subject.
+/// Findings come out in the order [`sort`] defines.
 pub fn compare(old: &Interface, new: &Interface) -> Vec<Finding> {
     let mut out = Vec::new();
     functions(old, new, &mut out);
     types(old, new, &mut out);
     errors(old, new, &mut out);
     events(old, new, &mut out);
-    out.sort_by(|a, b| {
+    sort(&mut out);
+    out
+}
+
+/// The stable report order: severity (breaking first), then area
+/// (storage, interface, errors, events), then subject, rule id and
+/// message. It is a total order, so the same findings always come out the
+/// same way whatever order the rules produced them in, and scripts can
+/// diff reports.
+pub fn sort(findings: &mut [Finding]) {
+    findings.sort_by(|a, b| {
         b.severity
             .cmp(&a.severity)
             .then(a.area.cmp(&b.area))
             .then(a.subject.cmp(&b.subject))
             .then(a.rule.cmp(b.rule))
+            .then(a.message.cmp(&b.message))
     });
-    out
 }
 
 fn push(
