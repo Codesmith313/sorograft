@@ -1,6 +1,7 @@
 //! End-to-end: the binary on the committed example fixtures.
 
-use std::process::Command;
+use std::io::Write;
+use std::process::{Command, Stdio};
 
 fn run(args: &[&str]) -> (i32, String, String) {
     let out = Command::new(env!("CARGO_BIN_EXE_sorograft"))
@@ -75,4 +76,31 @@ fn inspect_headings_have_counts() {
     let (_, out) = sorograft(&["inspect", "fixtures/vault-v1.wasm"]);
     assert!(out.contains("functions (6)"), "{out}");
     assert!(out.contains("errors (1)"), "{out}");
+}
+
+#[test]
+fn old_build_can_come_from_stdin() {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_sorograft"))
+        .args(["check", "-", "fixtures/vault-v2-breaking.wasm"])
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("runs");
+    let wasm = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/fixtures/vault-v1.wasm"
+    ))
+    .unwrap();
+    child.stdin.take().unwrap().write_all(&wasm).unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("Config.cap"));
+}
+
+#[test]
+fn both_builds_from_stdin_is_rejected() {
+    let (code, _, err) = run(&["check", "-", "-"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("only one of old and new"), "{err}");
 }

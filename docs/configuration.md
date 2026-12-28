@@ -4,6 +4,12 @@ sorograft has no configuration file yet; everything is a flag.
 
 ## `sorograft check <old> <new>`
 
+Either path can be `-` to read that build from standard input:
+
+```sh
+stellar contract fetch --id CABC... --network testnet | sorograft check - target/wasm32v1-none/release/my_contract.wasm
+```
+
 | Flag | Default | Meaning |
 |---|---|---|
 | `-f, --format <text\|markdown\|json>` | `text` | Output format |

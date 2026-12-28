@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- `check` reads either build from standard input when its path is `-` (#25).
+
 ### Changed
 
 - `check` reports both paths when neither can be read, and warns when old and new are the same build.
