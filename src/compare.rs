@@ -1098,6 +1098,49 @@ mod tests {
     }
 
     #[test]
+    fn reordered_arguments_are_breaking() {
+        let mk = |inputs: Vec<Param>| {
+            let mut i = Interface::default();
+            i.functions.insert(
+                "transfer".into(),
+                Function {
+                    inputs,
+                    output: None,
+                },
+            );
+            i
+        };
+        let old = mk(vec![
+            p("from", "Address"),
+            p("to", "Address"),
+            p("amount", "i128"),
+        ]);
+        let new = mk(vec![
+            p("to", "Address"),
+            p("from", "Address"),
+            p("amount", "i128"),
+        ]);
+        let f = compare(&old, &new);
+        assert_eq!(
+            f.iter().map(|f| f.rule).collect::<Vec<_>>(),
+            ["SG009", "SG009"]
+        );
+        assert!(f.iter().all(|f| f.severity == Severity::Breaking));
+        assert!(
+            f[0].message.contains("moved from position"),
+            "{}",
+            f[0].message
+        );
+        // A plain rename is still SG004.
+        let renamed = mk(vec![
+            p("sender", "Address"),
+            p("to", "Address"),
+            p("amount", "i128"),
+        ]);
+        assert_eq!(rules(&old, &renamed), ["SG004"]);
+    }
+
+    #[test]
     fn breaking_findings_sort_first() {
         let mut old = with_struct(vec![p("fee", "u32")]);
         old.functions.insert(

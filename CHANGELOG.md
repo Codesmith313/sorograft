@@ -21,6 +21,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - `--allow SG004,SG301`: expected findings are listed as *(allowed)* but don't fail the check (#3).
 - `--allow RULE:subject` allows a rule for one subject only, e.g. `SG001:legacy_mint` (#4).
 - `sorograft explain <rule>` prints a rule's documentation (#8).
+- SG009: arguments of the same type reordered, reported as breaking instead of two renames (#37).
 
 ### Changed
 
