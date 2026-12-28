@@ -1,6 +1,6 @@
 # Rules
 
-Every finding has a stable id. Severity reflects deployed reality: **breaking** means something that works today stops working after the upgrade; **warning** means it still works on chain, but clients, bindings or dashboards need attention; **info** is additive and safe.
+Every finding has a stable id. `sorograft explain <id>` prints any section below in the terminal. Severity reflects deployed reality: **breaking** means something that works today stops working after the upgrade; **warning** means it still works on chain, but clients, bindings or dashboards need attention; **info** is additive and safe.
 
 | Rule | Severity | Area | Change |
 |---|---|---|---|

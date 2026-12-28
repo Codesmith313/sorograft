@@ -1015,6 +1015,15 @@ mod tests {
     }
 
     #[test]
+    fn every_rule_is_documented() {
+        for id in RULE_IDS {
+            let doc = explain(id).unwrap_or_else(|| panic!("{id} has no section in docs/rules.md"));
+            assert!(doc.starts_with(&format!("## {id}:")), "{id}: {doc}");
+        }
+        assert!(explain("sg999").is_none());
+    }
+
+    #[test]
     fn breaking_findings_sort_first() {
         let mut old = with_struct(vec![p("fee", "u32")]);
         old.functions.insert(

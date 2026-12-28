@@ -197,3 +197,14 @@ fn allow_one_subject_from_the_cli() {
     assert_eq!(code, 1);
     assert!(out.contains("(allowed) function removed"), "{out}");
 }
+
+#[test]
+fn explain_prints_the_rule_section() {
+    let (code, out) = sorograft(&["explain", "sg102"]);
+    assert_eq!(code, 0);
+    assert!(out.starts_with("## SG102:"), "{out}");
+    assert!(!out.contains("## SG103"), "{out}");
+    let (code, _, err) = run(&["explain", "SG999"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("SG001"), "{err}");
+}

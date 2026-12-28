@@ -21,6 +21,10 @@ stellar contract fetch --id CABC... --network testnet | sorograft check - target
 
 Prints what sorograft reads from one wasm: the soroban-sdk version, functions, types, error enums and events. Use `-f json` for the same as JSON.
 
+## `sorograft explain <rule>`
+
+Prints the documentation of one rule from [rules.md](rules.md), e.g. `sorograft explain SG102`. It's built into the binary, so it works offline.
+
 ## `sorograft completions <shell>`
 
 Prints a completion script for `bash`, `zsh`, `fish`, `powershell` or `elvish`. See [install](install.md#shell-completions).
