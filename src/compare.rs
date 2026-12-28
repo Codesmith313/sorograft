@@ -310,7 +310,28 @@ fn function(name: &str, before: &Function, after: &Function, out: &mut Vec<Findi
             }
         }
     }
-    if before.output != after.output {
+    let old_out = before.output.as_deref().unwrap_or("()");
+    let became_fallible = after
+        .output
+        .as_deref()
+        .and_then(|o| o.strip_prefix("Result<"))
+        .is_some_and(|rest| rest.starts_with(&format!("{old_out}, ")));
+    if became_fallible {
+        // The host returns Ok(v) as plain v and turns Err(code) into a
+        // contract failure (soroban-env-host, host/frame.rs), so successful
+        // calls see the same value and failures were always possible.
+        push(
+            out,
+            "SG005",
+            Severity::Warning,
+            Area::Interface,
+            name,
+            format!(
+                "now fallible (`{old_out}` to `{}`): on chain a success returns the same value and an error is a contract failure, but generated bindings now return a Result",
+                after.output.as_deref().unwrap_or("()")
+            ),
+        );
+    } else if before.output != after.output {
         push(
             out,
             "SG005",
