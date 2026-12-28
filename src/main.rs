@@ -18,9 +18,9 @@ struct Cli {
 enum Command {
     /// Compare the deployed build with the new one and report what breaks
     Check {
-        /// The wasm that is deployed today
+        /// The wasm that is deployed today (`-` reads standard input)
         old: PathBuf,
-        /// The wasm you are about to upgrade to
+        /// The wasm you are about to upgrade to (`-` reads standard input)
         new: PathBuf,
         /// Output format
         #[arg(short, long, value_enum, default_value_t = Format::Text)]
@@ -70,6 +70,10 @@ fn run(cli: Cli) -> Result<ExitCode, spec::SpecError> {
             deny_warnings,
             all,
         } => {
+            if spec::is_stdin(&old) && spec::is_stdin(&new) {
+                eprintln!("error: only one of old and new can be read from standard input (-)");
+                return Ok(ExitCode::from(2));
+            }
             let (old_iface, new_iface) = match (spec::load(&old), spec::load(&new)) {
                 (Ok(o), Ok(n)) => (o, n),
                 (Err(e), Ok(_)) | (Ok(_), Err(e)) => return Err(e),
@@ -79,7 +83,8 @@ fn run(cli: Cli) -> Result<ExitCode, spec::SpecError> {
                 }
             };
             // Comparing a build with itself is almost always a CI mistake.
-            if std::fs::read(&old).ok() == std::fs::read(&new).ok() {
+            let either_stdin = spec::is_stdin(&old) || spec::is_stdin(&new);
+            if !either_stdin && std::fs::read(&old).ok() == std::fs::read(&new).ok() {
                 eprintln!(
                     "warning: old and new are identical: {} and {}",
                     old.display(),

@@ -23,14 +23,41 @@ pub enum SpecError {
 }
 
 /// Reads the `contractspecv0` custom section of the wasm at `path`.
+///
+/// The path `-` reads the wasm from standard input, so a build can be piped
+/// in (`stellar contract fetch --id C... | sorograft check - new.wasm`).
 pub fn load(path: &Path) -> Result<Interface, SpecError> {
-    let wasm = std::fs::read(path).map_err(|source| SpecError::Read {
-        path: path.display().to_string(),
-        source,
-    })?;
+    let wasm = read_input(path)?;
     from_wasm(&wasm).map_err(|reason| SpecError::NoSpec {
-        path: path.display().to_string(),
+        path: display(path),
         reason,
+    })
+}
+
+/// Whether `path` means standard input.
+pub fn is_stdin(path: &Path) -> bool {
+    path.as_os_str() == "-"
+}
+
+fn display(path: &Path) -> String {
+    if is_stdin(path) {
+        "standard input".into()
+    } else {
+        path.display().to_string()
+    }
+}
+
+/// Reads the bytes of a build: a file, or standard input for `-`.
+pub fn read_input(path: &Path) -> Result<Vec<u8>, SpecError> {
+    let result = if is_stdin(path) {
+        let mut buf = Vec::new();
+        std::io::Read::read_to_end(&mut std::io::stdin(), &mut buf).map(|_| buf)
+    } else {
+        std::fs::read(path)
+    };
+    result.map_err(|source| SpecError::Read {
+        path: display(path),
+        source,
     })
 }
 
