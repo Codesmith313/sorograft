@@ -129,7 +129,14 @@ fn run(cli: Cli) -> Result<ExitCode, spec::SpecError> {
                     "{}",
                     report::markdown_with_builds(&findings, &old_iface, &new_iface)
                 ),
-                Format::Json => println!("{}", report::json(&findings)),
+                Format::Json => println!(
+                    "{}",
+                    report::json_with_builds(
+                        &findings,
+                        report::Build::new(&old.to_string_lossy(), &old_iface),
+                        report::Build::new(&new.to_string_lossy(), &new_iface),
+                    )
+                ),
             }
             let fail = match Verdict::of(&findings) {
                 Verdict::Breaking => true,

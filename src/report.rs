@@ -44,9 +44,31 @@ impl Verdict {
     }
 }
 
+/// One side of a comparison, for reports that name the builds.
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct Build<'a> {
+    /// The path as given on the command line (`-` for standard input).
+    pub path: &'a str,
+    /// The soroban-sdk version that built it, when recorded.
+    pub sdk_version: Option<&'a str>,
+}
+
+impl<'a> Build<'a> {
+    pub fn new(path: &'a str, iface: &'a Interface) -> Self {
+        Build {
+            path,
+            sdk_version: iface.sdk_version.as_deref(),
+        }
+    }
+}
+
 #[derive(Serialize)]
 struct JsonReport<'a> {
     format_version: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    old: Option<Build<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    new: Option<Build<'a>>,
     verdict: Verdict,
     breaking: usize,
     warnings: usize,
@@ -73,8 +95,20 @@ fn allowed(findings: &[Finding]) -> usize {
 }
 
 pub fn json(findings: &[Finding]) -> String {
+    json_report(findings, None)
+}
+
+/// [`json`] with `old` and `new` objects naming each build's path and
+/// soroban-sdk version. Additive: `format_version` stays 1.
+pub fn json_with_builds(findings: &[Finding], old: Build, new: Build) -> String {
+    json_report(findings, Some((old, new)))
+}
+
+fn json_report(findings: &[Finding], builds: Option<(Build, Build)>) -> String {
     serde_json::to_string_pretty(&JsonReport {
         format_version: 1,
+        old: builds.map(|b| b.0),
+        new: builds.map(|b| b.1),
         verdict: Verdict::of(findings),
         breaking: count(findings, Severity::Breaking),
         warnings: count(findings, Severity::Warning),
