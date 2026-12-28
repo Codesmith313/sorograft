@@ -16,6 +16,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - A hint with the `stellar contract fetch` command when a path is really a contract ID (#59).
 - `sorograft completions <bash|zsh|fish|powershell|elvish>` (#7).
 - Coloured severities in terminal output; `NO_COLOR` turns it off (#9).
+- Text and Markdown reports say which soroban-sdk built each side (#19).
 
 ### Changed
 

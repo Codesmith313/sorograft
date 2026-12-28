@@ -29,7 +29,7 @@ fn safe_upgrade_exits_0() {
         "fixtures/vault-v2-safe.wasm",
     ]);
     assert_eq!(code, 0, "{out}");
-    assert!(out.starts_with("compatible"), "{out}");
+    assert!(out.lines().any(|l| l.starts_with("compatible")), "{out}");
 }
 
 #[test]
@@ -120,4 +120,28 @@ fn completions_for_every_shell() {
         assert_eq!(code, 0, "{shell}");
         assert!(out.contains("sorograft"), "{shell}: {out}");
     }
+}
+
+#[test]
+fn reports_name_both_sdk_versions() {
+    let (_, out) = sorograft(&[
+        "check",
+        "fixtures/vault-v1.wasm",
+        "fixtures/vault-v2-safe.wasm",
+    ]);
+    assert!(
+        out.starts_with("deployed build: soroban-sdk 30.1.0, new build: soroban-sdk 30.1.0\n"),
+        "{out}"
+    );
+    let (_, md) = sorograft(&[
+        "check",
+        "fixtures/vault-v1.wasm",
+        "fixtures/vault-v2-safe.wasm",
+        "-f",
+        "markdown",
+    ]);
+    assert!(
+        md.contains("\n\ndeployed build: soroban-sdk 30.1.0"),
+        "{md}"
+    );
 }
