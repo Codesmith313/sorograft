@@ -94,6 +94,8 @@ Every finding has a stable id. `sorograft explain <id>` prints any section below
 
 **What to do:** Initialise new state lazily, or in a one-off `migrate` function called right after the upgrade.
 
+When the constructor changes, the finding shows its old and new arguments, because deploy scripts for new instances must pass the new ones.
+
 <a id="sg008"></a>
 
 ## SG008: `upgrade` removed

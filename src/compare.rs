@@ -1197,6 +1197,31 @@ mod tests {
     }
 
     #[test]
+    fn constructor_change_shows_arguments() {
+        let mk = |inputs: Vec<Param>| {
+            let mut i = Interface::default();
+            i.functions.insert(
+                "__constructor".into(),
+                Function {
+                    inputs,
+                    output: None,
+                },
+            );
+            i
+        };
+        let old = mk(vec![p("admin", "Address"), p("token", "Address")]);
+        let new = mk(vec![p("admin", "Address")]);
+        let f = compare(&old, &new);
+        assert_eq!((f[0].rule, f[0].severity), ("SG007", Severity::Warning));
+        assert!(
+            f[0].message
+                .contains("from (admin: Address, token: Address) to (admin: Address)"),
+            "{}",
+            f[0].message
+        );
+    }
+
+    #[test]
     fn breaking_findings_sort_first() {
         let mut old = with_struct(vec![p("fee", "u32")]);
         old.functions.insert(
