@@ -1039,6 +1039,40 @@ mod tests {
         assert!(explain("sg999").is_none());
     }
 
+    fn with_event(data_format: &str, data: Vec<Param>) -> Interface {
+        let mut i = Interface::default();
+        i.events.insert(
+            "Deposited".into(),
+            Event {
+                prefix_topics: vec!["deposited".into()],
+                topics: vec![],
+                data,
+                data_format: data_format.into(),
+            },
+        );
+        i
+    }
+
+    #[test]
+    fn event_data_format_change_is_explained() {
+        let old = with_event("map", vec![p("amount", "i128")]);
+        let f = compare(&old, &with_event("vec", vec![p("amount", "i128")]));
+        assert_eq!(f.len(), 1);
+        assert_eq!(f[0].rule, "SG303");
+        assert!(
+            f[0].message
+                .starts_with("data format changed from map to vec"),
+            "{}",
+            f[0].message
+        );
+        let f = compare(&old, &with_event("map", vec![p("amount", "u64")]));
+        assert!(
+            f[0].message.starts_with("data changed from"),
+            "{}",
+            f[0].message
+        );
+    }
+
     #[test]
     fn breaking_findings_sort_first() {
         let mut old = with_struct(vec![p("fee", "u32")]);

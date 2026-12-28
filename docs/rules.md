@@ -252,6 +252,8 @@ An unknown SDK version is treated as strict. A tuple struct is stored as a vecto
 
 **What to do:** As SG302.
 
+A change of data format alone (`single-value`, `vec`, `map`) with the same fields gets its own message: the values are the same, but the event body is a different shape.
+
 <a id="sg304"></a>
 
 ## SG304: Event added
