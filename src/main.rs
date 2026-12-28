@@ -74,6 +74,8 @@ enum Format {
     Json,
     /// SARIF 2.1.0 for GitHub code scanning (check only)
     Sarif,
+    /// JUnit XML for CI dashboards (check only)
+    Junit,
 }
 
 /// Exit codes: 0 safe, 1 breaking (or warnings with --deny-warnings),
@@ -140,6 +142,7 @@ fn run(cli: Cli) -> Result<ExitCode, spec::SpecError> {
                     )
                 ),
                 Format::Sarif => println!("{}", report::sarif(&findings, &new.to_string_lossy())),
+                Format::Junit => print!("{}", report::junit(&findings)),
             }
             let fail = match Verdict::of(&findings) {
                 Verdict::Breaking => true,

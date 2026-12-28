@@ -336,6 +336,66 @@ pub fn sarif(findings: &[Finding], artifact: &str) -> String {
     .expect("report serialises")
 }
 
+fn xml_escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+/// JUnit XML, which GitLab, Jenkins and most CI dashboards display. One
+/// test case per area (storage, interface, errors, events); breaking
+/// findings in an area are its failures, other findings go in its
+/// `system-out`. Allowed findings never fail.
+pub fn junit(findings: &[Finding]) -> String {
+    use crate::compare::Area;
+    let areas = [Area::Storage, Area::Interface, Area::Errors, Area::Events];
+    let failing = |f: &&Finding| f.severity == Severity::Breaking && !f.allowed;
+    let failures = areas
+        .iter()
+        .filter(|a| findings.iter().filter(failing).any(|f| f.area == **a))
+        .count();
+    let mut out = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"sorograft\" tests=\"{}\" failures=\"{failures}\">\n  <testsuite name=\"sorograft\" tests=\"{}\" failures=\"{failures}\">\n",
+        areas.len(),
+        areas.len()
+    );
+    for area in areas {
+        let in_area: Vec<&Finding> = findings.iter().filter(|f| f.area == area).collect();
+        out.push_str(&format!(
+            "    <testcase classname=\"sorograft\" name=\"{area} compatibility\">\n"
+        ));
+        for f in in_area.iter().filter(|f| failing(f)) {
+            out.push_str(&format!(
+                "      <failure type=\"{}\" message=\"{}: {}\"/>\n",
+                f.rule,
+                xml_escape(&f.subject),
+                xml_escape(&f.message)
+            ));
+        }
+        let other: Vec<String> = in_area
+            .iter()
+            .filter(|f| !failing(f))
+            .map(|f| {
+                let allowed = if f.allowed { " (allowed)" } else { "" };
+                format!(
+                    "{} {}{allowed} {}: {}",
+                    f.severity, f.rule, f.subject, f.message
+                )
+            })
+            .collect();
+        if !other.is_empty() {
+            out.push_str(&format!(
+                "      <system-out>{}</system-out>\n",
+                xml_escape(&other.join("\n"))
+            ));
+        }
+        out.push_str("    </testcase>\n");
+    }
+    out.push_str("  </testsuite>\n</testsuites>\n");
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
