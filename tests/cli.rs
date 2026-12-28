@@ -46,7 +46,10 @@ fn breaking_upgrade_exits_1_and_names_the_field() {
     assert_eq!(v["verdict"], "breaking");
     assert_eq!(v["old"]["path"], "fixtures/vault-v1.wasm");
     assert_eq!(v["new"]["path"], "fixtures/vault-v2-breaking.wasm");
-    assert!(v["new"]["sdk_version"].as_str().unwrap().starts_with("30.1.0"));
+    assert!(v["new"]["sdk_version"]
+        .as_str()
+        .unwrap()
+        .starts_with("30.1.0"));
     assert!(v["findings"]
         .as_array()
         .unwrap()

@@ -236,7 +236,30 @@ pub fn markdown(findings: &[Finding]) -> String {
         out.push_str("No interface, storage or event changes.\n");
         return out;
     }
-    out.push_str("| severity | rule | area | subject | what it means |\n|---|---|---|---|---|\n");
+    let (info, main): (Vec<&Finding>, Vec<&Finding>) = findings
+        .iter()
+        .partition(|f| f.severity == Severity::Info && !f.allowed);
+    if !main.is_empty() {
+        out.push_str(&markdown_table(&main));
+    }
+    if !info.is_empty() {
+        // Additions are safe; fold them away so the rows that need action
+        // stay at the top of a PR comment.
+        let s = if info.len() == 1 { "" } else { "s" };
+        out.push_str(&format!(
+            "{}<details><summary>{} addition{s} (info)</summary>\n\n{}\n</details>\n",
+            if main.is_empty() { "" } else { "\n" },
+            info.len(),
+            markdown_table(&info)
+        ));
+    }
+    out
+}
+
+fn markdown_table(findings: &[&Finding]) -> String {
+    let mut out = String::from(
+        "| severity | rule | area | subject | what it means |\n|---|---|---|---|---|\n",
+    );
     for f in findings {
         out.push_str(&format!(
             "| {} | [{}](https://github.com/sorograft-labs/sorograft/blob/main/docs/rules.md#{}) | {} | `{}` | {} |\n",
