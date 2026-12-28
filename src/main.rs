@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
 use sorograft::compare::{compare, Severity};
 use sorograft::report::{self, Verdict};
 use sorograft::spec;
@@ -40,6 +40,21 @@ enum Command {
         #[arg(short, long, value_enum, default_value_t = Format::Text)]
         format: Format,
     },
+    /// Print a shell completion script, e.g.
+    /// `sorograft completions zsh > ~/.zfunc/_sorograft`
+    Completions {
+        #[arg(value_enum)]
+        shell: Shell,
+    },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Shell {
+    Bash,
+    Zsh,
+    Fish,
+    Powershell,
+    Elvish,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -108,6 +123,19 @@ fn run(cli: Cli) -> Result<ExitCode, spec::SpecError> {
             } else {
                 ExitCode::SUCCESS
             })
+        }
+        Command::Completions { shell } => {
+            use clap_complete::{generate, shells};
+            let mut cmd = Cli::command();
+            let out = &mut std::io::stdout();
+            match shell {
+                Shell::Bash => generate(shells::Bash, &mut cmd, "sorograft", out),
+                Shell::Zsh => generate(shells::Zsh, &mut cmd, "sorograft", out),
+                Shell::Fish => generate(shells::Fish, &mut cmd, "sorograft", out),
+                Shell::Powershell => generate(shells::PowerShell, &mut cmd, "sorograft", out),
+                Shell::Elvish => generate(shells::Elvish, &mut cmd, "sorograft", out),
+            }
+            Ok(ExitCode::SUCCESS)
         }
         Command::Inspect { wasm, format } => {
             let iface = spec::load(&wasm)?;
