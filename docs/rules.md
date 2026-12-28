@@ -8,7 +8,7 @@ Every finding has a stable id. `sorograft explain <id>` prints any section below
 | [SG002](#sg002) | breaking | interface | Argument count changed |
 | [SG003](#sg003) | breaking | interface | Argument type changed |
 | [SG004](#sg004) | warning | interface | Argument renamed |
-| [SG005](#sg005) | breaking | interface | Return type changed |
+| [SG005](#sg005) | breaking (warning for `T` to `Result<T, E>`) | interface | Return type changed |
 | [SG006](#sg006) | info | interface | Function added |
 | [SG007](#sg007) | warning | interface | Constructor added or changed |
 | [SG008](#sg008) | breaking | interface | `upgrade` removed |
@@ -77,6 +77,8 @@ Every finding has a stable id. `sorograft explain <id>` prints any section below
 **breaking**, interface. Callers decode the result as the old type.
 
 **What to do:** Add a new function.
+
+**Exception: becoming fallible.** `T` to `Result<T, E>` (including `()` to `Result<(), E>`) is a **warning**. The host returns `Ok(v)` as plain `v` and turns `Err(code)` into a contract failure (soroban-env-host, `host/frame.rs`). So a successful call returns exactly what it did before, and callers already had to handle failures. Only generated bindings change: their method now returns a `Result`.
 
 <a id="sg006"></a>
 

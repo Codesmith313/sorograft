@@ -1162,6 +1162,28 @@ mod tests {
     }
 
     #[test]
+    fn becoming_fallible_is_a_warning() {
+        let mk = |output: Option<&str>| {
+            let mut i = Interface::default();
+            i.functions.insert(
+                "withdraw".into(),
+                Function {
+                    inputs: vec![],
+                    output: output.map(Into::into),
+                },
+            );
+            i
+        };
+        let f = compare(&mk(Some("i128")), &mk(Some("Result<i128, VaultError>")));
+        assert_eq!((f[0].rule, f[0].severity), ("SG005", Severity::Warning));
+        let f = compare(&mk(None), &mk(Some("Result<(), VaultError>")));
+        assert_eq!(f[0].severity, Severity::Warning);
+        // A different success type is still breaking.
+        let f = compare(&mk(Some("i128")), &mk(Some("Result<u64, VaultError>")));
+        assert_eq!(f[0].severity, Severity::Breaking);
+    }
+
+    #[test]
     fn breaking_findings_sort_first() {
         let mut old = with_struct(vec![p("fee", "u32")]);
         old.functions.insert(

@@ -29,3 +29,4 @@ All notable changes to this project are documented here. The format follows [Kee
 - `inspect` headings show counts, e.g. `functions (5)`.
 - Clearer messages for `Option<T>` to `T` fields (SG104) and unit/tuple variant changes (SG112); counts in the verdict line are pluralised.
 - SG303 explains an event data format change with unchanged fields on its own (#35).
+- SG005 is a warning when a function only becomes fallible (`T` to `Result<T, E>`) (#39).
