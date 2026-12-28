@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
-use sorograft::compare::{allow, compare, Allow, Severity};
+use sorograft::compare::{allow, compare, explain, Allow, Severity, RULE_IDS};
 use sorograft::report::{self, Verdict};
 use sorograft::spec;
 
@@ -44,6 +44,11 @@ enum Command {
         /// Output format (text or json)
         #[arg(short, long, value_enum, default_value_t = Format::Text)]
         format: Format,
+    },
+    /// Explain a rule: what changed, what breaks on chain, what to do
+    Explain {
+        /// A rule id such as SG102 (case-insensitive)
+        rule: String,
     },
     /// Print a shell completion script, e.g.
     /// `sorograft completions zsh > ~/.zfunc/_sorograft`
@@ -143,6 +148,19 @@ fn run(cli: Cli) -> Result<ExitCode, spec::SpecError> {
                 ExitCode::SUCCESS
             })
         }
+        Command::Explain { rule } => match explain(&rule) {
+            Some(text) => {
+                println!("{text}");
+                Ok(ExitCode::SUCCESS)
+            }
+            None => {
+                eprintln!(
+                    "error: `{rule}` is not a sorograft rule id. Known rules: {}",
+                    RULE_IDS.join(", ")
+                );
+                Ok(ExitCode::from(2))
+            }
+        },
         Command::Completions { shell } => {
             use clap_complete::{generate, shells};
             let mut cmd = Cli::command();

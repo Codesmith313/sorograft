@@ -83,6 +83,19 @@ pub const RULE_IDS: &[&str] = &[
     "SG123", "SG124", "SG131", "SG201", "SG202", "SG203", "SG301", "SG302", "SG303", "SG304",
 ];
 
+/// docs/rules.md, embedded so the CLI can explain rules offline.
+const RULES_DOC: &str = include_str!("../docs/rules.md");
+
+/// The documentation of one rule (case-insensitive id), as written in
+/// docs/rules.md: its heading, severity, what breaks and what to do.
+pub fn explain(id: &str) -> Option<&'static str> {
+    let anchor = format!("<a id=\"{}\"></a>", id.trim().to_ascii_lowercase());
+    let start = RULES_DOC.find(&anchor)? + anchor.len();
+    let rest = &RULES_DOC[start..];
+    let end = rest.find("<a id=\"").unwrap_or(rest.len());
+    Some(rest[..end].trim())
+}
+
 /// A finding the user expects: a rule id (`SG004`), optionally for one
 /// subject only (`SG001:legacy_mint`).
 #[derive(Debug, Clone, PartialEq, Eq)]
