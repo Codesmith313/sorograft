@@ -198,7 +198,11 @@ fn functions(old: &Interface, new: &Interface, out: &mut Vec<Finding>) {
             Severity::Warning,
             Area::Interface,
             CONSTRUCTOR,
-            "constructor changed: the change will not run on upgrade, only on new deployments",
+            format!(
+                "constructor changed from ({}) to ({}): the change will not run on upgrade, only on new deployments, and deploy scripts must pass the new arguments",
+                signature(&b.inputs),
+                signature(&a.inputs)
+            ),
         ),
         _ => {}
     }
@@ -238,6 +242,15 @@ fn functions(old: &Interface, new: &Interface, out: &mut Vec<Finding>) {
             );
         }
     }
+}
+
+/// `admin: Address, token: Address`
+fn signature(params: &[Param]) -> String {
+    params
+        .iter()
+        .map(|p| format!("{}: {}", p.name, p.ty))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 fn function(name: &str, before: &Function, after: &Function, out: &mut Vec<Finding>) {
