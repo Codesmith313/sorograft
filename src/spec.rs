@@ -263,3 +263,23 @@ pub fn render(t: &ScSpecTypeDef) -> String {
         ScSpecTypeDef::Udt(u) => u.name.to_utf8_string_lossy(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognises_contract_ids() {
+        assert!(looks_like_contract_id(
+            "CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF"
+        ));
+        // Account IDs, short strings and lower case are not contract IDs.
+        assert!(!looks_like_contract_id(
+            "GCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF"
+        ));
+        assert!(!looks_like_contract_id("CABC"));
+        assert!(!looks_like_contract_id(
+            "cceBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF"
+        ));
+    }
+}

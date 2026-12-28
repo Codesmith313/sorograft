@@ -104,3 +104,11 @@ fn both_builds_from_stdin_is_rejected() {
     assert_eq!(code, 2);
     assert!(err.contains("only one of old and new"), "{err}");
 }
+
+#[test]
+fn contract_id_as_path_gets_a_fetch_hint() {
+    let id = "CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF";
+    let (code, _, err) = run(&["check", id, "fixtures/vault-v1.wasm"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("stellar contract fetch --id"), "{err}");
+}

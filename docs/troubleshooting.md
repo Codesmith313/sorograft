@@ -6,6 +6,8 @@ The file has no `contractspecv0` section. Either it is not a Soroban contract, o
 **`error: reading X: No such file or directory`**
 The path is wrong. Paths are relative to the current directory.
 
+If you passed a contract ID (`C...`), sorograft says so and shows the command to fetch its wasm: `stellar contract fetch --id C... --network <network> -o deployed.wasm`. You can also pipe it in: `stellar contract fetch --id C... | sorograft check - new.wasm`.
+
 **A change I made is not reported.**
 Run `sorograft inspect` on both files. If the type is missing from the output, soroban-sdk shook it out of the spec because no function, event or error uses it. See [limitations](limitations.md).
 
