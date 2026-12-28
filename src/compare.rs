@@ -83,19 +83,27 @@ pub const RULE_IDS: &[&str] = &[
     "SG123", "SG124", "SG131", "SG201", "SG202", "SG203", "SG301", "SG302", "SG303", "SG304",
 ];
 
-/// A finding the user expects, by rule id (`SG004`).
+/// A finding the user expects: a rule id (`SG004`), optionally for one
+/// subject only (`SG001:legacy_mint`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Allow {
     pub rule: &'static str,
+    /// When set, only findings about exactly this subject are allowed.
+    pub subject: Option<String>,
 }
 
 impl std::str::FromStr for Allow {
     type Err = String;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let id = s.trim().to_ascii_uppercase();
+        let (id, subject) = match s.trim().split_once(':') {
+            Some((id, subject)) if !subject.is_empty() => (id, Some(subject.to_string())),
+            Some(_) => return Err(format!("`{s}`: a subject is needed after `:`")),
+            None => (s.trim(), None),
+        };
+        let id = id.to_ascii_uppercase();
         match RULE_IDS.iter().find(|r| **r == id) {
-            Some(rule) => Ok(Allow { rule }),
+            Some(rule) => Ok(Allow { rule, subject }),
             None => Err(format!(
                 "`{s}` is not a sorograft rule id (SG001, SG102, ...; see docs/rules.md)"
             )),
@@ -105,7 +113,7 @@ impl std::str::FromStr for Allow {
 
 impl Allow {
     fn matches(&self, f: &Finding) -> bool {
-        f.rule == self.rule
+        f.rule == self.rule && self.subject.as_ref().is_none_or(|s| *s == f.subject)
     }
 }
 

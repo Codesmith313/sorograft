@@ -32,7 +32,8 @@ enum Command {
         #[arg(long)]
         all: bool,
         /// Expected findings: rule ids that are reported but don't fail the
-        /// check, e.g. `--allow SG004,SG301` (repeatable)
+        /// check, e.g. `--allow SG004,SG301`, or one subject only with
+        /// `RULE:subject`, e.g. `SG001:legacy_mint` (repeatable)
         #[arg(long, value_delimiter = ',', value_name = "RULES")]
         allow: Vec<Allow>,
     },
