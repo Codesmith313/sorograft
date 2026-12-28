@@ -108,7 +108,7 @@ fn run(cli: Cli) -> Result<ExitCode, spec::SpecError> {
             }
             let findings = compare(&old_iface, &new_iface);
             match format {
-                Format::Text => print!("{}", report::text(&findings, all)),
+                Format::Text => print!("{}", report::text_styled(&findings, all, use_color())),
                 Format::Markdown => print!("{}", report::markdown(&findings)),
                 Format::Json => println!("{}", report::json(&findings)),
             }
@@ -149,6 +149,13 @@ fn run(cli: Cli) -> Result<ExitCode, spec::SpecError> {
             Ok(ExitCode::SUCCESS)
         }
     }
+}
+
+/// Colour only for a terminal, and never when `NO_COLOR` is set to
+/// anything non-empty (<https://no-color.org>).
+fn use_color() -> bool {
+    use std::io::IsTerminal;
+    std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none_or(|v| v.is_empty())
 }
 
 fn inspect_text(i: &sorograft::model::Interface) -> String {

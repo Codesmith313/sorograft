@@ -64,6 +64,31 @@ pub fn json(findings: &[Finding]) -> String {
 }
 
 pub fn text(findings: &[Finding], show_info: bool) -> String {
+    text_styled(findings, show_info, false)
+}
+
+/// ANSI style for a severity: bold red, yellow, dim.
+fn style(s: Severity) -> &'static str {
+    match s {
+        Severity::Breaking => "\x1b[1;31m",
+        Severity::Warning => "\x1b[33m",
+        Severity::Info => "\x1b[2m",
+    }
+}
+
+const RESET: &str = "\x1b[0m";
+
+/// Like [`text`], with the severity column and verdict coloured when
+/// `color` is true. The CLI turns colour on only for a terminal and when
+/// `NO_COLOR` is unset (<https://no-color.org>).
+pub fn text_styled(findings: &[Finding], show_info: bool, color: bool) -> String {
+    let paint = |s: Severity, text: String| {
+        if color {
+            format!("{}{text}{RESET}", style(s))
+        } else {
+            text
+        }
+    };
     let mut out = String::new();
     let shown: Vec<&Finding> = findings
         .iter()
@@ -72,8 +97,8 @@ pub fn text(findings: &[Finding], show_info: bool) -> String {
     let w_sub = shown.iter().map(|f| f.subject.len()).max().unwrap_or(0);
     for f in &shown {
         out.push_str(&format!(
-            "{:<8}  {}  {:<9}  {:<w_sub$}  {}\n",
-            f.severity.to_string(),
+            "{}  {}  {:<9}  {:<w_sub$}  {}\n",
+            paint(f.severity, format!("{:<8}", f.severity.to_string())),
             f.rule,
             f.area.to_string(),
             f.subject,
@@ -84,7 +109,15 @@ pub fn text(findings: &[Finding], show_info: bool) -> String {
     if !shown.is_empty() {
         out.push('\n');
     }
-    out.push_str(&summary(findings));
+    let worst = findings
+        .iter()
+        .map(|f| f.severity)
+        .max()
+        .unwrap_or(Severity::Info);
+    out.push_str(&match Verdict::of(findings) {
+        Verdict::Compatible => summary(findings),
+        _ => paint(worst, summary(findings)),
+    });
     if hidden > 0 {
         let s = if hidden == 1 { "" } else { "s" };
         out.push_str(&format!(
