@@ -214,3 +214,38 @@ fn explain_prints_the_rule_section() {
     assert_eq!(code, 2);
     assert!(err.contains("SG001"), "{err}");
 }
+
+#[test]
+fn sarif_output_is_valid_shape() {
+    let (code, out) = sorograft(&[
+        "check",
+        "fixtures/vault-v1.wasm",
+        "fixtures/vault-v2-breaking.wasm",
+        "-f",
+        "sarif",
+        "--allow",
+        "SG004",
+    ]);
+    assert_eq!(code, 1);
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v["version"], "2.1.0");
+    let run = &v["runs"][0];
+    assert_eq!(run["tool"]["driver"]["name"], "sorograft");
+    let results = run["results"].as_array().unwrap();
+    assert_eq!(results.len(), 8);
+    for r in results {
+        // Every result references a rule declared by the driver.
+        let id = r["ruleId"].as_str().unwrap();
+        assert!(run["tool"]["driver"]["rules"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["id"] == id));
+        assert_eq!(
+            r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+            "fixtures/vault-v2-breaking.wasm"
+        );
+    }
+    let allowed = results.iter().find(|r| r["ruleId"] == "SG004").unwrap();
+    assert_eq!(allowed["suppressions"][0]["kind"], "external");
+}

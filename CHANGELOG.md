@@ -24,6 +24,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - SG009: arguments of the same type reordered, reported as breaking instead of two renames (#37).
 - SG204: an error enum renamed with the same codes (info) (#34).
 - The JSON report names both builds: `old` and `new` with path and soroban-sdk version (#45).
+- `check -f sarif`: SARIF 2.1.0 output for GitHub code scanning (#41).
 
 ### Changed
 

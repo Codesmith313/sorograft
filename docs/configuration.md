@@ -12,7 +12,7 @@ stellar contract fetch --id CABC... --network testnet | sorograft check - target
 
 | Flag | Default | Meaning |
 |---|---|---|
-| `-f, --format <text\|markdown\|json>` | `text` | Output format |
+| `-f, --format <text\|markdown\|json\|sarif>` | `text` | Output format |
 | `--deny-warnings` | off | Exit 1 on warnings too |
 | `--all` | off | Show info findings (additions) in text output |
 | `--allow <RULES>` | none | Expected findings, e.g. `--allow SG004,SG301`, or for one subject only, `--allow SG001:legacy_mint` (the subject exactly as the report prints it). They're still listed, marked *(allowed)*, but don't count toward the verdict or exit code. Repeatable; unknown ids exit 2. |
@@ -40,7 +40,8 @@ Prints a completion script for `bash`, `zsh`, `fish`, `powershell` or `elvish`. 
 ## Output formats
 
 - **text**: a line saying which soroban-sdk built each side, then a table for the terminal, followed by the verdict. Info findings are hidden unless you pass `--all`. In a terminal, severities are coloured. Set `NO_COLOR=1` to turn colour off; piped output is never coloured.
-- **markdown**: a heading with the verdict, the soroban-sdk line, and a table (info findings are folded into a collapsed `<details>` block below it) linking each rule to [rules.md](rules.md). Made for `$GITHUB_STEP_SUMMARY` and PR comments.
+- **markdown**: a heading with the verdict, the soroban-sdk line, and a table linking each rule to [rules.md](rules.md). Info findings are folded into a collapsed `<details>` block below it. Made for `$GITHUB_STEP_SUMMARY` and PR comments.
+- **sarif**: SARIF 2.1.0 for [GitHub code scanning](https://docs.github.com/en/code-security/code-scanning/integrating-with-code-scanning/uploading-a-sarif-file-to-github). Breaking findings are errors, warnings are warnings, info are notes. There is no source line to point at, so every result points at the new wasm. Allowed findings carry an external suppression.
 - **json**: for scripts. The shape is stable within `format_version`:
 
 ```json
