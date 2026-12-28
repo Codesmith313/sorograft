@@ -108,8 +108,15 @@ fn run(cli: Cli) -> Result<ExitCode, spec::SpecError> {
             }
             let findings = compare(&old_iface, &new_iface);
             match format {
-                Format::Text => print!("{}", report::text_styled(&findings, all, use_color())),
-                Format::Markdown => print!("{}", report::markdown(&findings)),
+                Format::Text => print!(
+                    "{}\n{}",
+                    report::sdk_line(&old_iface, &new_iface),
+                    report::text_styled(&findings, all, use_color())
+                ),
+                Format::Markdown => print!(
+                    "{}",
+                    report::markdown_with_builds(&findings, &old_iface, &new_iface)
+                ),
                 Format::Json => println!("{}", report::json(&findings)),
             }
             let fail = match Verdict::of(&findings) {

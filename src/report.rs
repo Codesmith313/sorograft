@@ -4,6 +4,7 @@
 use serde::Serialize;
 
 use crate::compare::{Finding, Severity};
+use crate::model::Interface;
 
 /// The overall answer to "can I ship this upgrade?".
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -138,6 +139,26 @@ fn summary(findings: &[Finding]) -> String {
         if warnings == 1 { "warning" } else { "warnings" },
         count(findings, Severity::Info),
     )
+}
+
+/// Which soroban-sdk built each side, e.g.
+/// `deployed build: soroban-sdk 22.0.7, new build: soroban-sdk 30.1.0`.
+/// The commit hash after `#` is left out.
+pub fn sdk_line(old: &Interface, new: &Interface) -> String {
+    let v = |i: &Interface| match i.sdk_version.as_deref() {
+        Some(v) => format!("soroban-sdk {}", v.split('#').next().unwrap_or(v)),
+        None => "soroban-sdk version not recorded".to_string(),
+    };
+    format!("deployed build: {}, new build: {}", v(old), v(new))
+}
+
+/// [`markdown`] with the [`sdk_line`] under the heading.
+pub fn markdown_with_builds(findings: &[Finding], old: &Interface, new: &Interface) -> String {
+    let md = markdown(findings);
+    match md.split_once("\n\n") {
+        Some((heading, rest)) => format!("{heading}\n\n{}\n\n{rest}", sdk_line(old, new)),
+        None => md,
+    }
 }
 
 pub fn markdown(findings: &[Finding]) -> String {
