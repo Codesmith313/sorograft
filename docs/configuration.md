@@ -15,10 +15,15 @@ stellar contract fetch --id CABC... --network testnet | sorograft check - target
 | `-f, --format <text\|markdown\|json>` | `text` | Output format |
 | `--deny-warnings` | off | Exit 1 on warnings too |
 | `--all` | off | Show info findings (additions) in text output |
+| `--allow <RULES>` | none | Expected findings, e.g. `--allow SG004,SG301`, or for one subject only, `--allow SG001:legacy_mint` (the subject exactly as the report prints it). They're still listed, marked *(allowed)*, but don't count toward the verdict or exit code. Repeatable; unknown ids exit 2. |
 
 ## `sorograft inspect <wasm>`
 
 Prints what sorograft reads from one wasm: the soroban-sdk version, functions, types, error enums and events. Use `-f json` for the same as JSON.
+
+## `sorograft explain <rule>`
+
+Prints the documentation of one rule from [rules.md](rules.md), e.g. `sorograft explain SG102`. It's built into the binary, so it works offline.
 
 ## `sorograft completions <shell>`
 
@@ -45,10 +50,11 @@ Prints a completion script for `bash`, `zsh`, `fish`, `powershell` or `elvish`. 
   "breaking": 7,
   "warnings": 1,
   "info": 0,
+  "allowed": 0,
   "findings": [
     { "rule": "SG102", "severity": "breaking", "area": "storage", "subject": "Config.cap", "message": "..." }
   ]
 }
 ```
 
-`verdict` is one of `compatible`, `needs-attention` or `breaking`.
+`verdict` is one of `compatible`, `needs-attention` or `breaking`. `allowed` (and `"allowed": true` on a finding) appears only when `--allow` matched something; allowed findings are not in the other counts.

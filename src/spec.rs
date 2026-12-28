@@ -222,6 +222,16 @@ pub fn from_entries(entries: &[ScSpecEntry]) -> Interface {
 }
 
 /// A spec type in the form a developer writes it in Rust.
+///
+/// Two types are the same when they render the same, which is how the
+/// rules compare them.
+///
+/// `ScSpecTypeDef::Val` renders as `Val`: a parameter of that type accepts
+/// any value. So a change from `u32` to `Val` is a *widening*: every call
+/// that worked still works, although the rules currently report it as a
+/// type change (SG003). Narrowing from `Val` to a concrete type really
+/// does break callers that passed something else. See #27 for treating
+/// widening to `Val` as a warning.
 pub fn render(t: &ScSpecTypeDef) -> String {
     match t {
         ScSpecTypeDef::Val => "Val".into(),

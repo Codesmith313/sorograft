@@ -70,6 +70,73 @@ pub struct Finding {
     /// The function, type or event the finding is about, e.g. `Config.fee`.
     pub subject: String,
     pub message: String,
+    /// Set by [`allow`]: the finding is expected, so it is still reported
+    /// but does not count toward the verdict.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub allowed: bool,
+}
+
+/// Every rule id sorograft can report. docs/rules.md documents each one.
+pub const RULE_IDS: &[&str] = &[
+    "SG001", "SG002", "SG003", "SG004", "SG005", "SG006", "SG007", "SG008", "SG101", "SG102",
+    "SG103", "SG104", "SG105", "SG106", "SG107", "SG111", "SG112", "SG113", "SG121", "SG122",
+    "SG123", "SG124", "SG131", "SG201", "SG202", "SG203", "SG301", "SG302", "SG303", "SG304",
+];
+
+/// docs/rules.md, embedded so the CLI can explain rules offline.
+const RULES_DOC: &str = include_str!("../docs/rules.md");
+
+/// The documentation of one rule (case-insensitive id), as written in
+/// docs/rules.md: its heading, severity, what breaks and what to do.
+pub fn explain(id: &str) -> Option<&'static str> {
+    let anchor = format!("<a id=\"{}\"></a>", id.trim().to_ascii_lowercase());
+    let start = RULES_DOC.find(&anchor)? + anchor.len();
+    let rest = &RULES_DOC[start..];
+    let end = rest.find("<a id=\"").unwrap_or(rest.len());
+    Some(rest[..end].trim())
+}
+
+/// A finding the user expects: a rule id (`SG004`), optionally for one
+/// subject only (`SG001:legacy_mint`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Allow {
+    pub rule: &'static str,
+    /// When set, only findings about exactly this subject are allowed.
+    pub subject: Option<String>,
+}
+
+impl std::str::FromStr for Allow {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let (id, subject) = match s.trim().split_once(':') {
+            Some((id, subject)) if !subject.is_empty() => (id, Some(subject.to_string())),
+            Some(_) => return Err(format!("`{s}`: a subject is needed after `:`")),
+            None => (s.trim(), None),
+        };
+        let id = id.to_ascii_uppercase();
+        match RULE_IDS.iter().find(|r| **r == id) {
+            Some(rule) => Ok(Allow { rule, subject }),
+            None => Err(format!(
+                "`{s}` is not a sorograft rule id (SG001, SG102, ...; see docs/rules.md)"
+            )),
+        }
+    }
+}
+
+impl Allow {
+    fn matches(&self, f: &Finding) -> bool {
+        f.rule == self.rule && self.subject.as_ref().is_none_or(|s| *s == f.subject)
+    }
+}
+
+/// Marks the findings matched by `allows` as allowed.
+pub fn allow(findings: &mut [Finding], allows: &[Allow]) {
+    for f in findings.iter_mut() {
+        if allows.iter().any(|a| a.matches(f)) {
+            f.allowed = true;
+        }
+    }
 }
 
 /// Compares the interface of the deployed build (`old`) with the new one.
@@ -104,6 +171,7 @@ fn push(
         area,
         subject: subject.into(),
         message: message.into(),
+        allowed: false,
     });
 }
 
@@ -908,6 +976,51 @@ mod tests {
         let mut new = Interface::default();
         new.functions.insert("__constructor".into(), f());
         assert_eq!(rules(&old, &new), ["SG008", "SG007"]);
+    }
+
+    #[test]
+    fn allow_marks_matching_findings() {
+        let old = with_struct(vec![p("fee", "u32")]);
+        let mut f = compare(&old, &with_struct(vec![p("fee", "u64")]));
+        allow(&mut f, &["sg104".parse().unwrap()]);
+        assert!(f[0].allowed);
+        assert!("SG999".parse::<Allow>().is_err());
+        // Every documented id parses.
+        for id in RULE_IDS {
+            assert!(id.parse::<Allow>().is_ok());
+        }
+    }
+
+    #[test]
+    fn allow_can_target_one_subject() {
+        let mut old = Interface::default();
+        for name in ["legacy_mint", "burn"] {
+            old.functions.insert(
+                name.into(),
+                Function {
+                    inputs: vec![],
+                    output: None,
+                },
+            );
+        }
+        let mut f = compare(&old, &Interface::default());
+        allow(&mut f, &["SG001:legacy_mint".parse().unwrap()]);
+        let allowed: Vec<_> = f
+            .iter()
+            .filter(|f| f.allowed)
+            .map(|f| f.subject.as_str())
+            .collect();
+        assert_eq!(allowed, ["legacy_mint"]);
+        assert!("SG001:".parse::<Allow>().is_err());
+    }
+
+    #[test]
+    fn every_rule_is_documented() {
+        for id in RULE_IDS {
+            let doc = explain(id).unwrap_or_else(|| panic!("{id} has no section in docs/rules.md"));
+            assert!(doc.starts_with(&format!("## {id}:")), "{id}: {doc}");
+        }
+        assert!(explain("sg999").is_none());
     }
 
     #[test]

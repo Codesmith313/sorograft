@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
-use sorograft::compare::{compare, Severity};
+use sorograft::compare::{allow, compare, explain, Allow, Severity, RULE_IDS};
 use sorograft::report::{self, Verdict};
 use sorograft::spec;
 
@@ -31,6 +31,11 @@ enum Command {
         /// Show info findings (additions) in the text output too
         #[arg(long)]
         all: bool,
+        /// Expected findings: rule ids that are reported but don't fail the
+        /// check, e.g. `--allow SG004,SG301`, or one subject only with
+        /// `RULE:subject`, e.g. `SG001:legacy_mint` (repeatable)
+        #[arg(long, value_delimiter = ',', value_name = "RULES")]
+        allow: Vec<Allow>,
     },
     /// Print the interface sorograft reads from a wasm: functions, types,
     /// errors and events
@@ -39,6 +44,11 @@ enum Command {
         /// Output format (text or json)
         #[arg(short, long, value_enum, default_value_t = Format::Text)]
         format: Format,
+    },
+    /// Explain a rule: what changed, what breaks on chain, what to do
+    Explain {
+        /// A rule id such as SG102 (case-insensitive)
+        rule: String,
     },
     /// Print a shell completion script, e.g.
     /// `sorograft completions zsh > ~/.zfunc/_sorograft`
@@ -84,6 +94,7 @@ fn run(cli: Cli) -> Result<ExitCode, spec::SpecError> {
             format,
             deny_warnings,
             all,
+            allow: allows,
         } => {
             if spec::is_stdin(&old) && spec::is_stdin(&new) {
                 eprintln!("error: only one of old and new can be read from standard input (-)");
@@ -106,7 +117,8 @@ fn run(cli: Cli) -> Result<ExitCode, spec::SpecError> {
                     new.display()
                 );
             }
-            let findings = compare(&old_iface, &new_iface);
+            let mut findings = compare(&old_iface, &new_iface);
+            allow(&mut findings, &allows);
             match format {
                 Format::Text => print!(
                     "{}\n{}",
@@ -124,13 +136,31 @@ fn run(cli: Cli) -> Result<ExitCode, spec::SpecError> {
                 Verdict::NeedsAttention => deny_warnings,
                 Verdict::Compatible => false,
             };
-            debug_assert!(!fail || findings.iter().any(|f| f.severity >= Severity::Warning));
+            debug_assert!(
+                !fail
+                    || findings
+                        .iter()
+                        .any(|f| !f.allowed && f.severity >= Severity::Warning)
+            );
             Ok(if fail {
                 ExitCode::from(1)
             } else {
                 ExitCode::SUCCESS
             })
         }
+        Command::Explain { rule } => match explain(&rule) {
+            Some(text) => {
+                println!("{text}");
+                Ok(ExitCode::SUCCESS)
+            }
+            None => {
+                eprintln!(
+                    "error: `{rule}` is not a sorograft rule id. Known rules: {}",
+                    RULE_IDS.join(", ")
+                );
+                Ok(ExitCode::from(2))
+            }
+        },
         Command::Completions { shell } => {
             use clap_complete::{generate, shells};
             let mut cmd = Cli::command();
@@ -151,7 +181,7 @@ fn run(cli: Cli) -> Result<ExitCode, spec::SpecError> {
                     "{}",
                     serde_json::to_string_pretty(&iface).expect("interface serialises")
                 ),
-                _ => print!("{}", inspect_text(&iface)),
+                _ => print!("{}", sorograft::inspect::text(&iface)),
             }
             Ok(ExitCode::SUCCESS)
         }
@@ -163,78 +193,4 @@ fn run(cli: Cli) -> Result<ExitCode, spec::SpecError> {
 fn use_color() -> bool {
     use std::io::IsTerminal;
     std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none_or(|v| v.is_empty())
-}
-
-fn inspect_text(i: &sorograft::model::Interface) -> String {
-    let mut out = format!(
-        "built with soroban-sdk {}\n",
-        i.sdk_version.as_deref().unwrap_or("(not recorded)")
-    );
-    let params = |ps: &[sorograft::model::Param]| {
-        ps.iter()
-            .map(|p| format!("{}: {}", p.name, p.ty))
-            .collect::<Vec<_>>()
-            .join(", ")
-    };
-    out.push_str(&format!("functions ({})\n", i.functions.len()));
-    for (n, f) in &i.functions {
-        out.push_str(&format!(
-            "  {n}({}){}\n",
-            params(&f.inputs),
-            f.output
-                .as_ref()
-                .map(|o| format!(" -> {o}"))
-                .unwrap_or_default()
-        ));
-    }
-    if !i.structs.is_empty() {
-        out.push_str(&format!("structs ({})\n", i.structs.len()));
-        for (n, s) in &i.structs {
-            out.push_str(&format!("  {n} {{ {} }}\n", params(&s.fields)));
-        }
-    }
-    if !i.unions.is_empty() {
-        out.push_str(&format!("enums with data ({})\n", i.unions.len()));
-        for (n, u) in &i.unions {
-            let cases: Vec<String> = u
-                .cases
-                .iter()
-                .map(|(c, t)| {
-                    if t.is_empty() {
-                        c.clone()
-                    } else {
-                        format!("{c}({})", t.join(", "))
-                    }
-                })
-                .collect();
-            out.push_str(&format!("  {n} {{ {} }}\n", cases.join(", ")));
-        }
-    }
-    for (title, map) in [("integer enums", &i.enums), ("errors", &i.errors)] {
-        if !map.is_empty() {
-            out.push_str(&format!("{title} ({})\n", map.len()));
-            for (n, e) in map {
-                let cases: Vec<String> =
-                    e.cases.iter().map(|(c, v)| format!("{c} = {v}")).collect();
-                out.push_str(&format!("  {n} {{ {} }}\n", cases.join(", ")));
-            }
-        }
-    }
-    if !i.events.is_empty() {
-        out.push_str(&format!("events ({})\n", i.events.len()));
-        for (n, e) in &i.events {
-            out.push_str(&format!(
-                "  {n} topics [{}{}] data {} ({})\n",
-                e.prefix_topics.join(", "),
-                if e.topics.is_empty() {
-                    String::new()
-                } else {
-                    format!(", {}", params(&e.topics))
-                },
-                e.data_format,
-                params(&e.data)
-            ));
-        }
-    }
-    out
 }

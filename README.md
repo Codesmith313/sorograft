@@ -106,6 +106,7 @@ sorograft has no config file yet. Everything is a flag:
 | `-f, --format` | `text` | `text`, `markdown` (PR comments, job summaries) or `json` (scripts) |
 | `--deny-warnings` | off | Exit 1 on warnings too, not only on breaking changes |
 | `--all` | off | Show info findings (additions) in text output |
+| `--allow` | none | Rule ids you expect, e.g. `SG004,SG301`: still listed, but they don't fail the check |
 
 `sorograft inspect <wasm>` prints the interface it reads, which helps when a finding is surprising. More in [docs/configuration.md](docs/configuration.md).
 

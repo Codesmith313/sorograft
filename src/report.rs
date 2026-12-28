@@ -19,8 +19,14 @@ pub enum Verdict {
 }
 
 impl Verdict {
+    /// The worst severity among findings that are not allowed.
     pub fn of(findings: &[Finding]) -> Self {
-        match findings.iter().map(|f| f.severity).max() {
+        match findings
+            .iter()
+            .filter(|f| !f.allowed)
+            .map(|f| f.severity)
+            .max()
+        {
             Some(Severity::Breaking) => Verdict::Breaking,
             Some(Severity::Warning) => Verdict::NeedsAttention,
             _ => Verdict::Compatible,
@@ -45,11 +51,25 @@ struct JsonReport<'a> {
     breaking: usize,
     warnings: usize,
     info: usize,
+    #[serde(skip_serializing_if = "is_zero")]
+    allowed: usize,
     findings: &'a [Finding],
 }
 
+fn is_zero(n: &usize) -> bool {
+    *n == 0
+}
+
+/// Findings of severity `s` that count: allowed findings are left out.
 fn count(findings: &[Finding], s: Severity) -> usize {
-    findings.iter().filter(|f| f.severity == s).count()
+    findings
+        .iter()
+        .filter(|f| f.severity == s && !f.allowed)
+        .count()
+}
+
+fn allowed(findings: &[Finding]) -> usize {
+    findings.iter().filter(|f| f.allowed).count()
 }
 
 pub fn json(findings: &[Finding]) -> String {
@@ -59,6 +79,7 @@ pub fn json(findings: &[Finding]) -> String {
         breaking: count(findings, Severity::Breaking),
         warnings: count(findings, Severity::Warning),
         info: count(findings, Severity::Info),
+        allowed: allowed(findings),
         findings,
     })
     .expect("report serialises")
@@ -103,7 +124,11 @@ pub fn text_styled(findings: &[Finding], show_info: bool, color: bool) -> String
             f.rule,
             f.area.to_string(),
             f.subject,
-            f.message,
+            if f.allowed {
+                format!("(allowed) {}", f.message)
+            } else {
+                f.message.clone()
+            },
         ));
     }
     let hidden = findings.len() - shown.len();
@@ -131,8 +156,12 @@ pub fn text_styled(findings: &[Finding], show_info: bool, color: bool) -> String
 
 fn summary(findings: &[Finding]) -> String {
     let warnings = count(findings, Severity::Warning);
+    let allowed = match allowed(findings) {
+        0 => String::new(),
+        n => format!(", {n} allowed"),
+    };
     format!(
-        "{} ({} breaking, {} {}, {} info)",
+        "{} ({} breaking, {} {}, {} info{allowed})",
         Verdict::of(findings).headline(),
         count(findings, Severity::Breaking),
         warnings,
@@ -177,7 +206,11 @@ pub fn markdown(findings: &[Finding]) -> String {
     for f in findings {
         out.push_str(&format!(
             "| {} | [{}](https://github.com/sorograft-labs/sorograft/blob/main/docs/rules.md#{}) | {} | `{}` | {} |\n",
-            f.severity,
+            if f.allowed {
+                format!("{} (allowed)", f.severity)
+            } else {
+                f.severity.to_string()
+            },
             f.rule,
             f.rule.to_lowercase(),
             f.area,
@@ -200,6 +233,7 @@ mod tests {
             area: Area::Interface,
             subject: "f".into(),
             message: "m".into(),
+            allowed: false,
         }
     }
 
@@ -210,6 +244,17 @@ mod tests {
         let coloured = text_styled(&f, false, true);
         assert!(coloured.contains("\x1b[1;31mbreaking"), "{coloured:?}");
         assert!(coloured.contains(RESET));
+    }
+
+    #[test]
+    fn allowed_findings_do_not_count() {
+        let mut f = vec![finding(Severity::Breaking), finding(Severity::Info)];
+        f[0].allowed = true;
+        assert_eq!(Verdict::of(&f), Verdict::Compatible);
+        assert!(summary(&f).contains("0 breaking") && summary(&f).contains("1 allowed"));
+        assert!(text(&f, false).contains("(allowed) m"));
+        assert!(markdown(&f).contains("breaking (allowed)"));
+        assert!(json(&f).contains("\"allowed\": 1"));
     }
 
     #[test]

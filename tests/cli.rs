@@ -145,3 +145,66 @@ fn reports_name_both_sdk_versions() {
         "{md}"
     );
 }
+
+#[test]
+fn inspect_cli_matches_the_library() {
+    let (_, out) = sorograft(&["inspect", "fixtures/vault-v1.wasm"]);
+    let iface = sorograft::spec::load("fixtures/vault-v1.wasm".as_ref()).unwrap();
+    assert_eq!(out, sorograft::inspect::text(&iface));
+    assert!(out.starts_with("built with soroban-sdk 30.1.0"), "{out}");
+}
+
+#[test]
+fn allowed_rules_do_not_fail_the_check() {
+    let pair = [
+        "check",
+        "fixtures/vault-v1.wasm",
+        "fixtures/vault-v2-breaking.wasm",
+    ];
+    // Allowing only the warning leaves the breaking findings failing.
+    let (code, out) = sorograft(&[&pair[..], &["--allow", "SG004"]].concat());
+    assert_eq!(code, 1);
+    assert!(out.contains("(allowed)"), "{out}");
+    // Allowing every rule that fires makes it pass.
+    let all = "SG102,SG122,SG001,SG003,SG202,SG303,SG004";
+    let (code, out) = sorograft(&[&pair[..], &["--allow", all]].concat());
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("8 allowed"), "{out}");
+}
+
+#[test]
+fn unknown_rule_id_is_bad_input() {
+    let (code, _, err) = run(&[
+        "check",
+        "fixtures/vault-v1.wasm",
+        "fixtures/vault-v2-safe.wasm",
+        "--allow",
+        "SG999",
+    ]);
+    assert_eq!(code, 2);
+    assert!(err.contains("not a sorograft rule id"), "{err}");
+}
+
+#[test]
+fn allow_one_subject_from_the_cli() {
+    let (code, out) = sorograft(&[
+        "check",
+        "fixtures/vault-v1.wasm",
+        "fixtures/vault-v2-breaking.wasm",
+        "--allow",
+        "SG001:balance",
+    ]);
+    assert_eq!(code, 1);
+    assert!(out.contains("(allowed) function removed"), "{out}");
+}
+
+#[test]
+fn explain_prints_the_rule_section() {
+    let (code, out) = sorograft(&["explain", "sg102"]);
+    assert_eq!(code, 0);
+    assert!(out.starts_with("## SG102:"), "{out}");
+    assert!(!out.contains("## SG103"), "{out}");
+    let (code, _, err) = run(&["explain", "SG999"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("SG001"), "{err}");
+}
