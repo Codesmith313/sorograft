@@ -70,6 +70,52 @@ pub struct Finding {
     /// The function, type or event the finding is about, e.g. `Config.fee`.
     pub subject: String,
     pub message: String,
+    /// Set by [`allow`]: the finding is expected, so it is still reported
+    /// but does not count toward the verdict.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub allowed: bool,
+}
+
+/// Every rule id sorograft can report. docs/rules.md documents each one.
+pub const RULE_IDS: &[&str] = &[
+    "SG001", "SG002", "SG003", "SG004", "SG005", "SG006", "SG007", "SG008", "SG101", "SG102",
+    "SG103", "SG104", "SG105", "SG106", "SG107", "SG111", "SG112", "SG113", "SG121", "SG122",
+    "SG123", "SG124", "SG131", "SG201", "SG202", "SG203", "SG301", "SG302", "SG303", "SG304",
+];
+
+/// A finding the user expects, by rule id (`SG004`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Allow {
+    pub rule: &'static str,
+}
+
+impl std::str::FromStr for Allow {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let id = s.trim().to_ascii_uppercase();
+        match RULE_IDS.iter().find(|r| **r == id) {
+            Some(rule) => Ok(Allow { rule }),
+            None => Err(format!(
+                "`{s}` is not a sorograft rule id (SG001, SG102, ...; see docs/rules.md)"
+            )),
+        }
+    }
+}
+
+impl Allow {
+    fn matches(&self, f: &Finding) -> bool {
+        f.rule == self.rule
+    }
+}
+
+/// Marks the findings matched by `allows` as allowed.
+pub fn allow(findings: &mut [Finding], allows: &[Allow]) {
+    for f in findings.iter_mut() {
+        if allows.iter().any(|a| a.matches(f)) {
+            f.allowed = true;
+        }
+    }
 }
 
 /// Compares the interface of the deployed build (`old`) with the new one.
@@ -104,6 +150,7 @@ fn push(
         area,
         subject: subject.into(),
         message: message.into(),
+        allowed: false,
     });
 }
 
@@ -908,6 +955,19 @@ mod tests {
         let mut new = Interface::default();
         new.functions.insert("__constructor".into(), f());
         assert_eq!(rules(&old, &new), ["SG008", "SG007"]);
+    }
+
+    #[test]
+    fn allow_marks_matching_findings() {
+        let old = with_struct(vec![p("fee", "u32")]);
+        let mut f = compare(&old, &with_struct(vec![p("fee", "u64")]));
+        allow(&mut f, &["sg104".parse().unwrap()]);
+        assert!(f[0].allowed);
+        assert!("SG999".parse::<Allow>().is_err());
+        // Every documented id parses.
+        for id in RULE_IDS {
+            assert!(id.parse::<Allow>().is_ok());
+        }
     }
 
     #[test]
