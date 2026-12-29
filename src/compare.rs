@@ -188,9 +188,10 @@ fn push(
 
 /// The constructor runs once, at deploy. An upgrade never runs it.
 const CONSTRUCTOR: &str = "__constructor";
-/// The conventional upgrade entry point (OpenZeppelin `Upgradeable`, the
-/// Stellar examples).
-const UPGRADE: &str = "upgrade";
+/// Common names of the function that calls `update_current_contract_wasm`
+/// (OpenZeppelin `Upgradeable`, the Stellar examples, and variants seen in
+/// deployed contracts). Removing one of these gets SG008, not SG001.
+const UPGRADE: &[&str] = &["upgrade", "upgrade_contract", "update_code"];
 
 fn functions(old: &Interface, new: &Interface, out: &mut Vec<Finding>) {
     match (old.functions.get(CONSTRUCTOR), new.functions.get(CONSTRUCTOR)) {
@@ -221,7 +222,7 @@ fn functions(old: &Interface, new: &Interface, out: &mut Vec<Finding>) {
             continue;
         }
         match new.functions.get(name) {
-            None if name == UPGRADE => push(
+            None if UPGRADE.contains(&name.as_str()) => push(
                 out,
                 "SG008",
                 Severity::Breaking,
