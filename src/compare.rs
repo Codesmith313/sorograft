@@ -279,7 +279,22 @@ fn function(name: &str, before: &Function, after: &Function, out: &mut Vec<Findi
         );
     } else {
         for (i, (b, a)) in before.inputs.iter().zip(&after.inputs).enumerate() {
-            if b.ty != a.ty {
+            if b.ty != a.ty && a.ty == "Val" {
+                // `Val` accepts every value the old type did, so old calls
+                // still work; the contract code must now handle any value.
+                push(
+                    out,
+                    "SG003",
+                    Severity::Warning,
+                    Area::Interface,
+                    format!("{name}({})", a.name),
+                    format!(
+                        "argument {} widened from `{}` to `Val`: existing calls still work, but the function now accepts any value",
+                        i + 1,
+                        b.ty
+                    ),
+                );
+            } else if b.ty != a.ty {
                 push(
                     out,
                     "SG003",
