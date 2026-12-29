@@ -1128,6 +1128,19 @@ mod tests {
     }
 
     #[test]
+    fn alternative_upgrade_names_get_sg008() {
+        let mut old = Interface::default();
+        old.functions.insert(
+            "upgrade_contract".into(),
+            Function {
+                inputs: vec![p("hash", "BytesN<32>")],
+                output: None,
+            },
+        );
+        assert_eq!(rules(&old, &Interface::default()), ["SG008"]);
+    }
+
+    #[test]
     fn allow_marks_matching_findings() {
         let old = with_struct(vec![p("fee", "u32")]);
         let mut f = compare(&old, &with_struct(vec![p("fee", "u64")]));

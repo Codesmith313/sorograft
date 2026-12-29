@@ -101,7 +101,7 @@ When the constructor changes, the finding shows its old and new arguments, becau
 
 ## SG008: `upgrade` removed
 
-**breaking**, interface. The conventional upgrade entry point is gone: once this build is live, nothing can call `update_current_contract_wasm` again and the contract is frozen.
+**breaking**, interface. The upgrade entry point is gone: once this build is live, nothing can call `update_current_contract_wasm` again and the contract is frozen. sorograft recognises the names `upgrade`, `upgrade_contract` and `update_code`; removing a differently named upgrader is reported as SG001.
 
 **What to do:** Keep an upgrade function, unless freezing the contract is deliberate.
 
