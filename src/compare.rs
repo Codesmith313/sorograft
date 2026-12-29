@@ -1091,6 +1091,29 @@ mod tests {
     }
 
     #[test]
+    fn widening_to_val_is_a_warning() {
+        let mk = |ty: &str| {
+            let mut i = Interface::default();
+            i.functions.insert(
+                "set".into(),
+                Function {
+                    inputs: vec![p("v", ty)],
+                    output: None,
+                },
+            );
+            i
+        };
+        let widened = compare(&mk("u32"), &mk("Val"));
+        assert_eq!(widened.len(), 1);
+        assert_eq!(
+            (widened[0].rule, widened[0].severity),
+            ("SG003", Severity::Warning)
+        );
+        let narrowed = compare(&mk("Val"), &mk("u32"));
+        assert_eq!(narrowed[0].severity, Severity::Breaking);
+    }
+
+    #[test]
     fn constructor_and_upgrade_entry_point() {
         let f = || Function {
             inputs: vec![],
